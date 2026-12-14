@@ -1,0 +1,282 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/voice/language_detector.dart';
+import 'package:rousegrid/src/voice/preset_message_model.dart';
+import 'package:rousegrid/src/voice/voice_bridge.dart';
+
+class FakeVoicePlatformBridge implements VoicePlatformBridge {
+  final Map<String, String> storage = {};
+  final Map<String, Uint8List> cachedWavs = {};
+
+  String? lastPlayedBundledAsset;
+  String? lastPlayedCachedWav;
+  String? lastOnDeviceText;
+  String? lastOnDeviceBcp47;
+  int stopCalls = 0;
+  PlatformException? errorToThrowOnPlay;
+
+  @override
+  Future<String?> loadString(String key) async => storage[key];
+
+  @override
+  Future<void> saveString(String key, String value) async {
+    storage[key] = value;
+  }
+
+  @override
+  Future<bool> hasCachedWav(String filename) async =>
+      cachedWavs.containsKey(filename);
+
+  @override
+  Future<String> writeCachedWav(String filename, Uint8List wavBytes) async {
+    cachedWavs[filename] = wavBytes;
+    return '/sandbox/$filename';
+  }
+
+  @override
+  Future<void> playBundledAsset(String assetPath) async {
+    if (errorToThrowOnPlay != null) throw errorToThrowOnPlay!;
+    lastPlayedBundledAsset = assetPath;
+  }
+
+  @override
+  Future<void> playCachedWav(String filename) async {
+    if (errorToThrowOnPlay != null) throw errorToThrowOnPlay!;
+    lastPlayedCachedWav = filename;
+  }
+
+  @override
+  Future<void> speakOnDeviceFemale({
+    required String text,
+    required String bcp47Tag,
+  }) async {
+    if (errorToThrowOnPlay != null) throw errorToThrowOnPlay!;
+    lastOnDeviceText = text;
+    lastOnDeviceBcp47 = bcp47Tag;
+  }
+
+  @override
+  Future<void> stopPlayback() async {
+    stopCalls++;
+  }
+}
+
+class FakeNeuralSynthesizer implements NeuralVoiceSynthesizer {
+  FakeNeuralSynthesizer({this.shouldFailOffline = false});
+
+  bool shouldFailOffline;
+  int calls = 0;
+
+  @override
+  Future<Uint8List> synthesizeKoreWav({
+    required String text,
+    required String bcp47Tag,
+    required String apiKey,
+  }) async {
+    calls++;
+    if (shouldFailOffline) {
+      throw const SocketException('Simulated Airplane Mode');
+    }
+    return GeminiKoreNeuralSynthesizer.ensureRiffWav(
+      Uint8List.fromList([0, 1, 2, 3, 4, 5, 6, 7]),
+    );
+  }
+}
+
+void main() {
+  group('LanguageDetector multilingual detection', () {
+    test('detects English by default', () {
+      final res = LanguageDetector.detect(
+        'Do not drink coffee right after waking up.',
+      );
+      expect(res.bcp47Tag, 'en-AU');
+      expect(res.isRtl, isFalse);
+    });
+
+    test('detects Simplified Mandarin Chinese (zh-CN)', () {
+      final res = LanguageDetector.detect('刚睡醒请先不要喝咖啡，先喝一杯温水。');
+      expect(res.bcp47Tag, 'zh-CN');
+      expect(res.englishName, 'Mandarin Chinese');
+    });
+
+    test('detects Traditional Mandarin Chinese (zh-TW)', () {
+      final res = LanguageDetector.detect('剛睡醒請先不要喝咖啡，先喝一杯溫水。');
+      expect(res.bcp47Tag, 'zh-TW');
+    });
+
+    test('detects Japanese, Korean, Vietnamese, Spanish, French, German, Arabic', () {
+      expect(
+        LanguageDetector.detect('朝起きてすぐにコーヒーを飲まないでください').bcp47Tag,
+        'ja-JP',
+      );
+      expect(
+        LanguageDetector.detect('아침에 일어나자마자 커피를 마시지 마세요').bcp47Tag,
+        'ko-KR',
+      );
+      expect(
+        LanguageDetector.detect('Buổi sáng mới thức dậy đừng uống cà phê ngay')
+            .bcp47Tag,
+        'vi-VN',
+      );
+      expect(
+        LanguageDetector.detect(
+          'Por favor no bebas café al despertar por la mañana',
+        ).bcp47Tag,
+        'es-ES',
+      );
+      expect(
+        LanguageDetector.detect(
+          'Bonjour, ne bois pas de café le matin au réveil',
+        ).bcp47Tag,
+        'fr-FR',
+      );
+      expect(
+        LanguageDetector.detect(
+          'Guten Morgen, bitte keinen Kaffee nach dem Aufwachen trinken',
+        ).bcp47Tag,
+        'de-DE',
+      );
+      final arabic = LanguageDetector.detect(
+        'صباح الخير لا تشرب القهوة فور الاستيقاظ',
+      );
+      expect(arabic.bcp47Tag, 'ar-SA');
+      expect(arabic.isRtl, isTrue);
+    });
+  });
+
+  group('PresetMessageModel validation & WAV header framing', () {
+    test('rejects empty, whitespace, symbol-only, and >280 char inputs', () {
+      expect(PresetMessageModel.validate('').isValid, isFalse);
+      expect(PresetMessageModel.validate('   \n\t  ').isValid, isFalse);
+      expect(PresetMessageModel.validate('--- !!! ???').isValid, isFalse);
+      expect(
+        PresetMessageModel.validate('a' * 281).isValid,
+        isFalse,
+      );
+    });
+
+    test('accepts valid multi-language text and resolves bundled Kore assets', () {
+      final en = PresetMessageModel.validate(
+        PresetMessageModel.defaultEnglishCoffeeMessage,
+      );
+      expect(en.isValid, isTrue);
+      expect(
+        PresetMessageModel.bundledKoreAssetFor(en.sanitizedMessage),
+        PresetMessageModel.bundledEnglishAsset,
+      );
+
+      final zh = PresetMessageModel.validate(
+        PresetMessageModel.defaultMandarinCoffeeMessage,
+      );
+      expect(zh.isValid, isTrue);
+      expect(
+        PresetMessageModel.bundledKoreAssetFor(zh.sanitizedMessage),
+        PresetMessageModel.bundledMandarinAsset,
+      );
+    });
+
+    test('ensureRiffWav prepends valid 44-byte 24kHz mono PCM header', () {
+      final rawPcm = Uint8List.fromList(List<int>.filled(100, 42));
+      final wav = GeminiKoreNeuralSynthesizer.ensureRiffWav(rawPcm);
+      expect(wav.length, 144);
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+      final bd = ByteData.sublistView(wav);
+      expect(bd.getUint32(24, Endian.little), 24000);
+      expect(bd.getUint16(22, Endian.little), 1);
+      expect(bd.getUint16(34, Endian.little), 16);
+      // Passing an already-framed RIFF buffer is idempotent.
+      expect(GeminiKoreNeuralSynthesizer.ensureRiffWav(wav).length, 144);
+    });
+  });
+
+  group('PresetMessageController offline, neural cache, and error resilience', () {
+    test('plays bundled Kore female WAV for default English and Mandarin presets', () async {
+      final bridge = FakeVoicePlatformBridge();
+      final controller = PresetMessageController(bridge: bridge);
+      await controller.initialize();
+
+      final enOutcome = await controller.previewVoiceOnSpeaker();
+      expect(enOutcome?.tier, VoiceSynthesisTier.bundledKoreNeural);
+      expect(
+        bridge.lastPlayedBundledAsset,
+        PresetMessageModel.bundledEnglishAsset,
+      );
+
+      controller.applyExamplePreset(
+        PresetMessageModel.defaultMandarinCoffeeMessage,
+      );
+      final zhOutcome = await controller.previewVoiceOnSpeaker();
+      expect(zhOutcome?.tier, VoiceSynthesisTier.bundledKoreNeural);
+      expect(zhOutcome?.language.bcp47Tag, 'zh-CN');
+      expect(
+        bridge.lastPlayedBundledAsset,
+        PresetMessageModel.bundledMandarinAsset,
+      );
+    });
+
+    test('falls back cleanly to on-device native female voice in Airplane Mode', () async {
+      final bridge = FakeVoicePlatformBridge();
+      final synth = FakeNeuralSynthesizer(shouldFailOffline: true);
+      final controller = PresetMessageController(
+        bridge: bridge,
+        neuralSynthesizer: synth,
+      );
+      await controller.initialize();
+      await controller.setCloudNeuralOptIn(true);
+      await controller.setUserApiKey('test_local_key');
+
+      controller.updateDraftMessage('早上醒来先做十次深呼吸，不要喝咖啡。');
+      final outcome = await controller.previewVoiceOnSpeaker();
+
+      expect(synth.calls, 1);
+      expect(outcome?.tier, VoiceSynthesisTier.onDeviceFemaleNeural);
+      expect(bridge.lastOnDeviceBcp47, 'zh-CN');
+      expect(controller.statusIsWarning, isTrue);
+    });
+
+    test('caches custom neural Kore WAV when opted-in online and reuses offline', () async {
+      final bridge = FakeVoicePlatformBridge();
+      final synth = FakeNeuralSynthesizer(shouldFailOffline: false);
+      final controller = PresetMessageController(
+        bridge: bridge,
+        neuralSynthesizer: synth,
+      );
+      await controller.initialize();
+      await controller.setCloudNeuralOptIn(true);
+      await controller.setUserApiKey('test_local_key');
+
+      controller.updateDraftMessage('醒来后先喝温水，三十分钟内不要碰咖啡。');
+      final saved = await controller.savePresetMessage();
+      expect(saved, isTrue);
+      expect(synth.calls, 1);
+      expect(controller.activeTier, VoiceSynthesisTier.cachedKoreNeural);
+
+      // Now turn on simulated Airplane Mode: playback uses cached local WAV with 0 network calls!
+      synth.shouldFailOffline = true;
+      final preview = await controller.previewVoiceOnSpeaker();
+      expect(synth.calls, 1);
+      expect(preview?.tier, VoiceSynthesisTier.cachedKoreNeural);
+      expect(bridge.lastPlayedCachedWav, isNotNull);
+    });
+
+    test('handles denied/unavailable speaker output without crashing', () async {
+      final bridge = FakeVoicePlatformBridge()
+        ..errorToThrowOnPlay = PlatformException(
+          code: 'AUDIO_DENIED',
+          message: 'Audio session unavailable',
+        );
+      final controller = PresetMessageController(bridge: bridge);
+      await controller.initialize();
+
+      final outcome = await controller.previewVoiceOnSpeaker();
+      expect(outcome, isNull);
+      expect(controller.statusIsWarning, isTrue);
+      expect(controller.statusBanner, contains('Speaker output unavailable'));
+    });
+  });
+}

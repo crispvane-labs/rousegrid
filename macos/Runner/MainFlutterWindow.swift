@@ -1,7 +1,10 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private let voiceBridge = RousegridMacVoiceBridge()
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -10,6 +13,200 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    let channel = FlutterMethodChannel(
+      name: "com.crispvanelabs.rousegrid/voice",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    voiceBridge.attach(to: channel)
+
     super.awakeFromNib()
+  }
+}
+
+final class RousegridMacVoiceBridge: NSObject {
+  private var audioPlayer: AVAudioPlayer?
+  private let speechSynthesizer = AVSpeechSynthesizer()
+
+  private static let knownFemaleVoiceTokens: [String] = [
+    "tingting", "meijia", "sinji", "shanshan", "karen", "zoe", "ava",
+    "allison", "samantha", "serena", "nicky", "kyoko", "o-ren", "yuna",
+    "monica", "paulina", "amelie", "audrey", "anna", "helena", "damayanti",
+    "kanya", "lekha", "milena", "linh", "laila",
+  ]
+
+  func attach(to channel: FlutterMethodChannel) {
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call: call, result: result)
+    }
+  }
+
+  private func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any] ?? [:]
+
+    switch call.method {
+    case "loadString":
+      guard let key = args["key"] as? String, !key.isEmpty else {
+        result(nil)
+        return
+      }
+      result(UserDefaults.standard.string(forKey: key))
+
+    case "saveString":
+      guard let key = args["key"] as? String, !key.isEmpty,
+            let value = args["value"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing key or value", details: nil))
+        return
+      }
+      UserDefaults.standard.set(value, forKey: key)
+      result(nil)
+
+    case "hasCachedWav":
+      guard let filename = args["filename"] as? String,
+            let url = safeCacheUrl(for: filename) else {
+        result(false)
+        return
+      }
+      result(FileManager.default.fileExists(atPath: url.path))
+
+    case "writeCachedWav":
+      guard let filename = args["filename"] as? String,
+            let typedData = args["bytes"] as? FlutterStandardTypedData,
+            let url = safeCacheUrl(for: filename) else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Invalid WAV payload", details: nil))
+        return
+      }
+      do {
+        try typedData.data.write(to: url, options: [.atomic])
+        result(url.path)
+      } catch {
+        result(FlutterError(code: "IO_ERROR", message: error.localizedDescription, details: nil))
+      }
+
+    case "playWavBytes":
+      guard let typedData = args["bytes"] as? FlutterStandardTypedData else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing WAV bytes", details: nil))
+        return
+      }
+      do {
+        stopAllOutput()
+        let player = try AVAudioPlayer(data: typedData.data)
+        player.prepareToPlay()
+        player.play()
+        audioPlayer = player
+        result(nil)
+      } catch {
+        result(FlutterError(code: "AUDIO_ERROR", message: error.localizedDescription, details: nil))
+      }
+
+    case "playCachedWav":
+      guard let filename = args["filename"] as? String,
+            let url = safeCacheUrl(for: filename),
+            FileManager.default.fileExists(atPath: url.path) else {
+        result(FlutterError(code: "NOT_FOUND", message: "Cached WAV not found", details: nil))
+        return
+      }
+      do {
+        stopAllOutput()
+        let player = try AVAudioPlayer(contentsOf: url)
+        player.prepareToPlay()
+        player.play()
+        audioPlayer = player
+        result(nil)
+      } catch {
+        result(FlutterError(code: "AUDIO_ERROR", message: error.localizedDescription, details: nil))
+      }
+
+    case "speakOnDeviceFemale":
+      guard let text = args["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            let bcp47Tag = args["bcp47Tag"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing text or bcp47Tag", details: nil))
+        return
+      }
+      stopAllOutput()
+      let utterance = AVSpeechUtterance(string: text)
+      utterance.voice = selectBestFemaleVoice(bcp47Tag: bcp47Tag)
+      utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.96
+      utterance.pitchMultiplier = 1.03
+      utterance.volume = 1.0
+      speechSynthesizer.speak(utterance)
+      result(nil)
+
+    case "stopPlayback":
+      stopAllOutput()
+      result(nil)
+
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func stopAllOutput() {
+    if let player = audioPlayer, player.isPlaying {
+      player.stop()
+    }
+    audioPlayer = nil
+    if speechSynthesizer.isSpeaking {
+      speechSynthesizer.stopSpeaking(at: .immediate)
+    }
+  }
+
+  private func safeCacheUrl(for filename: String) -> URL? {
+    let clean = (filename as NSString).lastPathComponent
+    guard clean == filename, !clean.contains(".."), clean.hasSuffix(".wav") else {
+      return nil
+    }
+    guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+      return nil
+    }
+    let soundsDir = appSupport.appendingPathComponent("VoiceCache", isDirectory: true)
+    try? FileManager.default.createDirectory(at: soundsDir, withIntermediateDirectories: true)
+    return soundsDir.appendingPathComponent(clean)
+  }
+
+  private func selectBestFemaleVoice(bcp47Tag: String) -> AVSpeechSynthesisVoice? {
+    let normalizedTag = bcp47Tag.lowercased()
+    let primaryLang = normalizedTag.split(separator: "-").first.map(String.init) ?? "en"
+
+    let candidates = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+      let vLang = voice.language.lowercased()
+      return vLang == normalizedTag || vLang.hasPrefix("\(primaryLang)-") || vLang == primaryLang
+    }
+
+    if candidates.isEmpty {
+      return AVSpeechSynthesisVoice(language: bcp47Tag) ?? AVSpeechSynthesisVoice(language: "en-US")
+    }
+
+    return candidates.max { lhs, rhs in
+      scoreVoice(lhs, targetTag: normalizedTag) < scoreVoice(rhs, targetTag: normalizedTag)
+    }
+  }
+
+  private func scoreVoice(_ voice: AVSpeechSynthesisVoice, targetTag: String) -> Int {
+    var score = 0
+    if voice.language.lowercased() == targetTag {
+      score += 25
+    }
+    switch voice.gender {
+    case .female:
+      score += 100
+    case .male:
+      score -= 100
+    default:
+      break
+    }
+    let lowerName = voice.name.lowercased()
+    let lowerId = voice.identifier.lowercased()
+    if Self.knownFemaleVoiceTokens.contains(where: { lowerName.contains($0) || lowerId.contains($0) }) {
+      score += 80
+    }
+    if #available(macOS 13.0, *) {
+      if voice.quality == .premium {
+        score += 60
+      }
+    }
+    if voice.quality == .enhanced {
+      score += 35
+    }
+    return score
   }
 }

@@ -1,0 +1,460 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../voice/preset_message_model.dart';
+import 'preset_message_controller.dart';
+
+class PresetMessageScreen extends StatefulWidget {
+  const PresetMessageScreen({
+    super.key,
+    required this.controller,
+  });
+
+  final PresetMessageController controller;
+
+  @override
+  State<PresetMessageScreen> createState() => _PresetMessageScreenState();
+}
+
+class _PresetMessageScreenState extends State<PresetMessageScreen> {
+  late final TextEditingController _messageTextController;
+  late final TextEditingController _apiKeyTextController;
+
+  @override
+  void initState() {
+    super.initState();
+    _messageTextController = TextEditingController(
+      text: widget.controller.draftMessage,
+    );
+    _apiKeyTextController = TextEditingController(
+      text: widget.controller.userApiKey,
+    );
+    widget.controller.addListener(_syncFromController);
+  }
+
+  void _syncFromController() {
+    if (_messageTextController.text != widget.controller.draftMessage) {
+      _messageTextController.value = TextEditingValue(
+        text: widget.controller.draftMessage,
+        selection: TextSelection.collapsed(
+          offset: widget.controller.draftMessage.length,
+        ),
+      );
+    }
+    if (_apiKeyTextController.text != widget.controller.userApiKey) {
+      _apiKeyTextController.text = widget.controller.userApiKey;
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_syncFromController);
+    _messageTextController.dispose();
+    _apiKeyTextController.dispose();
+    super.dispose();
+  }
+
+  IconData _themeIcon(String mode) {
+    switch (mode) {
+      case 'light':
+        return Icons.light_mode;
+      case 'dark':
+        return Icons.dark_mode;
+      default:
+        return Icons.brightness_auto;
+    }
+  }
+
+  String _nextThemeMode(String current) {
+    switch (current) {
+      case 'system':
+        return 'dark';
+      case 'dark':
+        return 'light';
+      default:
+        return 'system';
+    }
+  }
+
+  String _themeTooltip(String mode) {
+    switch (currentMode(mode)) {
+      case 'light':
+        return 'Light mode active (tap to switch theme)';
+      case 'dark':
+        return 'Dark mode active (tap to switch theme)';
+      default:
+        return 'System theme active (tap to switch Light/Dark mode)';
+    }
+  }
+
+  String currentMode(String mode) => mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = widget.controller;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final detected = ctrl.detectedLanguage;
+    final runeCount = ctrl.draftMessage.runes.length;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Rousegrid'),
+        centerTitle: false,
+        actions: [
+          Semantics(
+            button: true,
+            label: 'Switch Light or Dark mode',
+            child: IconButton(
+              key: const Key('theme_mode_toggle_button'),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              tooltip: _themeTooltip(ctrl.themeModeName),
+              icon: Icon(_themeIcon(ctrl.themeModeName)),
+              onPressed: () {
+                ctrl.setThemeModeName(_nextThemeMode(ctrl.themeModeName));
+              },
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Wake-Up Spoken Action Reminder',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Type the clear action message Rousegrid will speak aloud '
+                    'through your phone’s speakers when morning brain fog hits. '
+                    'The lifelike female voice automatically adapts to the '
+                    'language you type.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Quick Multilingual Preset Chips (English & Mandarin)
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: 'Load English morning coffee reminder example',
+                        child: ActionChip(
+                          key: const Key('preset_chip_english'),
+                          avatar: const Icon(Icons.record_voice_over, size: 18),
+                          label: const Text('English Coffee Reminder'),
+                          onPressed: () {
+                            ctrl.applyExamplePreset(
+                              PresetMessageModel.defaultEnglishCoffeeMessage,
+                            );
+                          },
+                        ),
+                      ),
+                      Semantics(
+                        button: true,
+                        label: 'Load Mandarin Chinese morning coffee reminder example',
+                        child: ActionChip(
+                          key: const Key('preset_chip_mandarin'),
+                          avatar: const Icon(Icons.translate, size: 18),
+                          label: const Text('中文早起提醒 (Mandarin)'),
+                          onPressed: () {
+                            ctrl.applyExamplePreset(
+                              PresetMessageModel.defaultMandarinCoffeeMessage,
+                            );
+                          },
+                        ),
+                      ),
+                      Semantics(
+                        button: true,
+                        label: 'Clear reminder textbox',
+                        child: ActionChip(
+                          key: const Key('preset_chip_clear'),
+                          avatar: const Icon(Icons.clear, size: 18),
+                          label: const Text('Clear Text'),
+                          onPressed: () {
+                            ctrl.updateDraftMessage('');
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Preset Message Textbox
+                  Directionality(
+                    textDirection: detected.isRtl
+                        ? TextDirection.rtl
+                        : TextDirection.ltr,
+                    child: TextField(
+                      key: const Key('preset_message_textfield'),
+                      controller: _messageTextController,
+                      minLines: 3,
+                      maxLines: 6,
+                      onChanged: ctrl.updateDraftMessage,
+                      decoration: InputDecoration(
+                        labelText: 'Preset Spoken Reminder Message',
+                        hintText:
+                            'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
+                        alignLabelWithHint: true,
+                        border: const OutlineInputBorder(),
+                        helperText:
+                            '$runeCount / ${PresetMessageModel.maxCharacters} characters',
+                        errorText: ctrl.validationError,
+                        errorMaxLines: 3,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Detected Language & Female Voice Personalization Card
+                  Card(
+                    key: const Key('detected_language_card'),
+                    elevation: 0,
+                    color: colorScheme.surfaceContainerHighest,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.graphic_eq,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Auto-Personalized Voice: ${detected.badgeLabel}',
+                                  key: const Key('detected_language_label'),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            detected.femaleVoiceProfile,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Engine tier: ${ctrl.activeTier.label}',
+                            key: const Key('active_voice_tier_label'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Primary Action Buttons (>= 48x48 dp WCAG 2.2 AA touch targets)
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton.icon(
+                          key: const Key('save_preset_button'),
+                          onPressed: ctrl.isBusy
+                              ? null
+                              : () {
+                                  ctrl.savePresetMessage();
+                                },
+                          icon: const Icon(Icons.check_circle_outline),
+                          label: const Text('Save Preset Message'),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton.tonalIcon(
+                          key: const Key('preview_voice_button'),
+                          onPressed: ctrl.isBusy
+                              ? null
+                              : () {
+                                  ctrl.previewVoiceOnSpeaker();
+                                },
+                          icon: const Icon(Icons.volume_up),
+                          label: const Text('Preview Female Voice'),
+                        ),
+                      ),
+                      if (ctrl.isPlayingPreview)
+                        SizedBox(
+                          height: 52,
+                          child: OutlinedButton.icon(
+                            key: const Key('stop_preview_button'),
+                            onPressed: ctrl.stopVoicePreview,
+                            icon: const Icon(Icons.stop_circle_outlined),
+                            label: const Text('Stop Preview'),
+                          ),
+                        ),
+                    ],
+                  ),
+
+                  if (ctrl.statusBanner != null) ...[
+                    const SizedBox(height: 16),
+                    Semantics(
+                      liveRegion: true,
+                      child: Container(
+                        key: const Key('status_banner_container'),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: ctrl.statusIsWarning
+                              ? colorScheme.tertiaryContainer
+                              : colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              ctrl.statusIsWarning
+                                  ? Icons.wifi_off
+                                  : Icons.verified_outlined,
+                              color: ctrl.statusIsWarning
+                                  ? colorScheme.onTertiaryContainer
+                                  : colorScheme.onSecondaryContainer,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                ctrl.statusBanner!,
+                                key: const Key('status_banner_text'),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: ctrl.statusIsWarning
+                                      ? colorScheme.onTertiaryContainer
+                                      : colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 20),
+
+                  // Saved Active Preset Summary
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ctrl.hasUnsavedChanges
+                                ? 'Currently Saved Alarm Message (unsaved edits above)'
+                                : 'Currently Saved Alarm Message',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            ctrl.savedMessage,
+                            key: const Key('saved_message_summary_text'),
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Optional Apple 5.1.2(i) & EU AI Act Art. 50 Consented Studio Neural Pre-Synthesis
+                  ExpansionTile(
+                    key: const Key('studio_neural_expansion_tile'),
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                    title: Text(
+                      'Optional: Custom Text Studio Neural Voice (Kore) Pre-Cache',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    subtitle: Text(
+                      '100% offline by default. Enable only if you wish to pre-cache '
+                      'custom text with your own free-tier Gemini TTS API key.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SwitchListTile(
+                              key: const Key('cloud_neural_consent_switch'),
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text(
+                                'Explicit Consent for Neural Voice Pre-Synthesis',
+                              ),
+                              subtitle: const Text(
+                                'AI disclosure: When enabled, custom reminder text you '
+                                'save is sent directly to Google Gemini TTS using your '
+                                'key to cache a local 24 kHz Kore female WAV file for '
+                                'offline alarm playback.',
+                              ),
+                              value: ctrl.cloudNeuralOptIn,
+                              onChanged: ctrl.setCloudNeuralOptIn,
+                            ),
+                            if (ctrl.cloudNeuralOptIn) ...[
+                              const SizedBox(height: 8),
+                              TextField(
+                                key: const Key('user_api_key_textfield'),
+                                controller: _apiKeyTextController,
+                                obscureText: true,
+                                enableSuggestions: false,
+                                autocorrect: false,
+                                onChanged: ctrl.setUserApiKey,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Your Gemini Free-Tier API Key (stored locally only)',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

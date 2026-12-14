@@ -1,0 +1,290 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+
+import 'language_detector.dart';
+import 'preset_message_model.dart';
+
+/// Result returned when previewing or pre-synthesizing a preset reminder message.
+class VoicePlaybackOutcome {
+  const VoicePlaybackOutcome({
+    required this.tier,
+    required this.language,
+    this.statusNote,
+  });
+
+  final VoiceSynthesisTier tier;
+  final DetectedLanguage language;
+  final String? statusNote;
+}
+
+/// Abstract platform contract for local persistence, cached `.wav` storage,
+/// speaker playback, and on-device native female TTS.
+abstract class VoicePlatformBridge {
+  Future<String?> loadString(String key);
+  Future<void> saveString(String key, String value);
+  Future<bool> hasCachedWav(String filename);
+  Future<String> writeCachedWav(String filename, Uint8List wavBytes);
+  Future<void> playBundledAsset(String assetPath);
+  Future<void> playCachedWav(String filename);
+  Future<void> speakOnDeviceFemale({
+    required String text,
+    required String bcp47Tag,
+  });
+  Future<void> stopPlayback();
+}
+
+/// Production bridge communicating with Swift (`iOS`/`macOS`) and Kotlin (`Android`)
+/// over `com.crispvanelabs.rousegrid/voice` with zero third-party plugin dependencies.
+class MethodChannelVoiceBridge implements VoicePlatformBridge {
+  MethodChannelVoiceBridge({
+    MethodChannel? channel,
+  }) : _channel =
+            channel ?? const MethodChannel('com.crispvanelabs.rousegrid/voice');
+
+  final MethodChannel _channel;
+
+  @override
+  Future<String?> loadString(String key) async {
+    return _channel.invokeMethod<String>('loadString', {'key': key});
+  }
+
+  @override
+  Future<void> saveString(String key, String value) async {
+    await _channel.invokeMethod<void>('saveString', {
+      'key': key,
+      'value': value,
+    });
+  }
+
+  @override
+  Future<bool> hasCachedWav(String filename) async {
+    final exists = await _channel.invokeMethod<bool>('hasCachedWav', {
+      'filename': filename,
+    });
+    return exists ?? false;
+  }
+
+  @override
+  Future<String> writeCachedWav(String filename, Uint8List wavBytes) async {
+    final path = await _channel.invokeMethod<String>('writeCachedWav', {
+      'filename': filename,
+      'bytes': wavBytes,
+    });
+    return path ?? filename;
+  }
+
+  @override
+  Future<void> playBundledAsset(String assetPath) async {
+    final byteData = await rootBundle.load(assetPath);
+    final wavBytes = byteData.buffer.asUint8List(
+      byteData.offsetInBytes,
+      byteData.lengthInBytes,
+    );
+    await _channel.invokeMethod<void>('playWavBytes', {
+      'bytes': wavBytes,
+    });
+  }
+
+  @override
+  Future<void> playCachedWav(String filename) async {
+    await _channel.invokeMethod<void>('playCachedWav', {
+      'filename': filename,
+    });
+  }
+
+  @override
+  Future<void> speakOnDeviceFemale({
+    required String text,
+    required String bcp47Tag,
+  }) async {
+    await _channel.invokeMethod<void>('speakOnDeviceFemale', {
+      'text': text,
+      'bcp47Tag': bcp47Tag,
+    });
+  }
+
+  @override
+  Future<void> stopPlayback() async {
+    await _channel.invokeMethod<void>('stopPlayback');
+  }
+}
+
+/// Optional user-consented (`Apple Guideline 5.1.2(i)` & `EU AI Act Art. 50`)
+/// neural TTS pre-synthesizer using free-tier Gemini TTS (`Kore` 24 kHz female voice).
+abstract class NeuralVoiceSynthesizer {
+  Future<Uint8List> synthesizeKoreWav({
+    required String text,
+    required String bcp47Tag,
+    required String apiKey,
+  });
+}
+
+class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
+  const GeminiKoreNeuralSynthesizer({
+    this.timeout = const Duration(seconds: 12),
+  });
+
+  final Duration timeout;
+
+  static const List<String> _freeTierModels = [
+    'gemini-3.8-flash-lite-tts',
+    'gemini-3.8-flash-tts',
+    'gemini-2.5-flash-preview-tts',
+  ];
+
+  @override
+  Future<Uint8List> synthesizeKoreWav({
+    required String text,
+    required String bcp47Tag,
+    required String apiKey,
+  }) async {
+    final trimmedKey = apiKey.trim();
+    if (trimmedKey.isEmpty) {
+      throw const SocketException('Missing API key for neural pre-synthesis.');
+    }
+
+    Object? lastError;
+    for (final model in _freeTierModels) {
+      try {
+        final pcmOrWav = await _requestSingleModel(
+          model: model,
+          text: text,
+          bcp47Tag: bcp47Tag,
+          apiKey: trimmedKey,
+        );
+        return ensureRiffWav(pcmOrWav, sampleRateHz: 24000);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw SocketException('Neural TTS unavailable: $lastError');
+  }
+
+  Future<Uint8List> _requestSingleModel({
+    required String model,
+    required String text,
+    required String bcp47Tag,
+    required String apiKey,
+  }) async {
+    final client = HttpClient()..connectionTimeout = timeout;
+    try {
+      final uri = Uri.https(
+        'generativelanguage.googleapis.com',
+        '/v1beta/models/$model:generateContent',
+      );
+      final request = await client.postUrl(uri).timeout(timeout);
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      request.headers.set('x-goog-api-key', apiKey);
+
+      final payload = jsonEncode({
+        'contents': [
+          {
+            'parts': [
+              {'text': text},
+            ],
+          },
+        ],
+        'generationConfig': {
+          'responseModalities': ['AUDIO'],
+          'speechConfig': {
+            'languageCode': bcp47Tag,
+            'voiceConfig': {
+              'prebuiltVoiceConfig': {
+                'voiceName': 'Kore',
+              },
+            },
+          },
+        },
+      });
+      request.add(utf8.encode(payload));
+
+      final response = await request.close().timeout(timeout);
+      final body = await response.transform(utf8.decoder).join().timeout(timeout);
+      if (response.statusCode != 200) {
+        throw HttpException('HTTP ${response.statusCode} from $model');
+      }
+
+      final decoded = jsonDecode(body) as Map<String, dynamic>;
+      final candidates = decoded['candidates'] as List<dynamic>?;
+      if (candidates == null || candidates.isEmpty) {
+        throw const FormatException('Empty TTS candidates');
+      }
+      final content =
+          (candidates.first as Map<String, dynamic>)['content'] as Map<String, dynamic>?;
+      final parts = content?['parts'] as List<dynamic>?;
+      if (parts == null || parts.isEmpty) {
+        throw const FormatException('Empty TTS audio parts');
+      }
+      final inlineData =
+          (parts.first as Map<String, dynamic>)['inlineData'] as Map<String, dynamic>?;
+      final b64 = inlineData?['data'] as String?;
+      if (b64 == null || b64.isEmpty) {
+        throw const FormatException('Missing inline audio bytes');
+      }
+      return base64Decode(b64);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Wraps raw 16-bit little-endian mono PCM in a standard 44-byte RIFF WAV header
+  /// if [audioBytes] does not already begin with `RIFF`.
+  static Uint8List ensureRiffWav(
+    Uint8List audioBytes, {
+    int sampleRateHz = 24000,
+    int channels = 1,
+    int bitsPerSample = 16,
+  }) {
+    if (audioBytes.length >= 12 &&
+        audioBytes[0] == 0x52 && // R
+        audioBytes[1] == 0x49 && // I
+        audioBytes[2] == 0x46 && // F
+        audioBytes[3] == 0x46) {
+      return audioBytes;
+    }
+
+    final byteRate = sampleRateHz * channels * (bitsPerSample ~/ 8);
+    final blockAlign = channels * (bitsPerSample ~/ 8);
+    final dataLength = audioBytes.length;
+    final header = ByteData(44);
+
+    // "RIFF"
+    header.setUint8(0, 0x52);
+    header.setUint8(1, 0x49);
+    header.setUint8(2, 0x46);
+    header.setUint8(3, 0x46);
+    header.setUint32(4, 36 + dataLength, Endian.little);
+    // "WAVE"
+    header.setUint8(8, 0x57);
+    header.setUint8(9, 0x41);
+    header.setUint8(10, 0x56);
+    header.setUint8(11, 0x45);
+    // "fmt "
+    header.setUint8(12, 0x66);
+    header.setUint8(13, 0x6D);
+    header.setUint8(14, 0x74);
+    header.setUint8(15, 0x20);
+    header.setUint32(16, 16, Endian.little); // PCM chunk size
+    header.setUint16(20, 1, Endian.little); // AudioFormat = 1 (PCM)
+    header.setUint16(22, channels, Endian.little);
+    header.setUint32(24, sampleRateHz, Endian.little);
+    header.setUint32(28, byteRate, Endian.little);
+    header.setUint16(32, blockAlign, Endian.little);
+    header.setUint16(34, bitsPerSample, Endian.little);
+    // "data"
+    header.setUint8(36, 0x64);
+    header.setUint8(37, 0x61);
+    header.setUint8(38, 0x74);
+    header.setUint8(39, 0x61);
+    header.setUint32(40, dataLength, Endian.little);
+
+    final out = Uint8List(44 + dataLength);
+    out.setRange(0, 44, header.buffer.asUint8List());
+    out.setRange(44, 44 + dataLength, audioBytes);
+    return out;
+  }
+}

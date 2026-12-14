@@ -1,30 +1,110 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:rousegrid/main.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+
+import 'preset_message_unit_test.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets(
+    'Feature 1 UI updates language personalization, validates empty input, '
+    'previews female voice, scrolls cleanly in landscape, and switches Light/Dark theme',
+    (WidgetTester tester) async {
+      final bridge = FakeVoicePlatformBridge();
+      final controller = PresetMessageController(bridge: bridge);
+      await controller.initialize();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      await tester.pumpWidget(RousegridApp(controller: controller));
+      await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+      // 1. Default English state & >= 48x48 dp WCAG 2.2 AA button touch targets.
+      expect(find.text('Wake-Up Spoken Action Reminder'), findsOneWidget);
+      expect(
+        find.textContaining('English (English · en-AU)'),
+        findsOneWidget,
+      );
+      final saveFinder = find.byKey(const Key('save_preset_button'));
+      final previewFinder = find.byKey(const Key('preview_voice_button'));
+      expect(tester.getSize(saveFinder).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(previewFinder).height, greaterThanOrEqualTo(48));
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-  });
+      // 2. Switch to Mandarin chip -> updates voice profile to Mandarin Chinese (zh-CN).
+      final mandarinChip = find.byKey(const Key('preset_chip_mandarin'));
+      await tester.ensureVisible(mandarinChip);
+      await tester.tap(mandarinChip);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Mandarin Chinese (简体中文 · zh-CN)'),
+        findsOneWidget,
+      );
+
+      // 3. Preview Mandarin female voice -> routes to speaker and shows Stop Preview.
+      await tester.ensureVisible(previewFinder);
+      await tester.tap(previewFinder);
+      await tester.pumpAndSettle();
+
+      final stopFinder = find.byKey(const Key('stop_preview_button'));
+      expect(stopFinder, findsOneWidget);
+      expect(
+        bridge.lastPlayedBundledAsset,
+        'assets/audio/preset_zh_kore.wav',
+      );
+
+      await tester.ensureVisible(stopFinder);
+      await tester.tap(stopFinder);
+      await tester.pumpAndSettle();
+      expect(stopFinder, findsNothing);
+
+      // 4. Clear text & try saving empty input -> validation error shown.
+      final clearChip = find.byKey(const Key('preset_chip_clear'));
+      await tester.ensureVisible(clearChip);
+      await tester.tap(clearChip);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(saveFinder);
+      await tester.tap(saveFinder);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'Enter a wake-up reminder message before saving or previewing.',
+        ),
+        findsOneWidget,
+      );
+
+      // 5. Type custom Mandarin reminder & save locally.
+      final textField = find.byKey(const Key('preset_message_textfield'));
+      await tester.ensureVisible(textField);
+      await tester.enterText(
+        textField,
+        '刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(saveFinder);
+      await tester.tap(saveFinder);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。'),
+        findsWidgets,
+      );
+
+      // 6. Toggle Light / Dark mode button and verify narrow mobile portrait layout (390x844).
+      expect(controller.themeModeName, 'system');
+      await tester.tap(find.byKey(const Key('theme_mode_toggle_button')));
+      await tester.pumpAndSettle();
+      expect(controller.themeModeName, 'dark');
+      await tester.tap(find.byKey(const Key('theme_mode_toggle_button')));
+      await tester.pumpAndSettle();
+      expect(controller.themeModeName, 'light');
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

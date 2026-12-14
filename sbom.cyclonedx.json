@@ -32,6 +32,18 @@
     },
     {
       "type": "library",
+      "name": "material_ui",
+      "version": "1.11.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "cupertino_icons",
       "version": "1.0.9",
       "licenses": [

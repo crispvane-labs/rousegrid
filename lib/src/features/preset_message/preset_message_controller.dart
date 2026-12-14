@@ -1,0 +1,418 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../../voice/language_detector.dart';
+import '../../voice/preset_message_model.dart';
+import '../../voice/voice_bridge.dart';
+
+class PresetMessageController extends ChangeNotifier {
+  PresetMessageController({
+    VoicePlatformBridge? bridge,
+    NeuralVoiceSynthesizer? neuralSynthesizer,
+  })  : _bridge = bridge ?? MethodChannelVoiceBridge(),
+        _neuralSynthesizer =
+            neuralSynthesizer ?? const GeminiKoreNeuralSynthesizer();
+
+  static const String _savedMessageStorageKey = 'rousegrid.preset_message.v1';
+  static const String _cloudConsentStorageKey =
+      'rousegrid.kore_cloud_opt_in.v1';
+  static const String _apiKeyStorageKey = 'rousegrid.kore_user_api_key.v1';
+  static const String _themeModeStorageKey = 'rousegrid.theme_mode.v1';
+
+  static const String _envGeminiApiKey = String.fromEnvironment(
+    'GEMINI_API_KEY',
+  );
+
+  final VoicePlatformBridge _bridge;
+  final NeuralVoiceSynthesizer _neuralSynthesizer;
+
+  String _draftMessage = PresetMessageModel.defaultEnglishCoffeeMessage;
+  String _savedMessage = PresetMessageModel.defaultEnglishCoffeeMessage;
+  DetectedLanguage _detectedLanguage = LanguageDetector.detect(
+    PresetMessageModel.defaultEnglishCoffeeMessage,
+  );
+  VoiceSynthesisTier _activeTier = VoiceSynthesisTier.bundledKoreNeural;
+
+  bool _isInitialized = false;
+  bool _isBusy = false;
+  bool _isPlayingPreview = false;
+  bool _cloudNeuralOptIn = false;
+  String _userApiKey = '';
+  String _themeModeName = 'system';
+
+  String? _validationError;
+  String? _statusBanner;
+  bool _statusIsWarning = false;
+
+  String get draftMessage => _draftMessage;
+  String get savedMessage => _savedMessage;
+  DetectedLanguage get detectedLanguage => _detectedLanguage;
+  VoiceSynthesisTier get activeTier => _activeTier;
+  bool get isInitialized => _isInitialized;
+  bool get isBusy => _isBusy;
+  bool get isPlayingPreview => _isPlayingPreview;
+  bool get cloudNeuralOptIn => _cloudNeuralOptIn;
+  String get userApiKey => _userApiKey;
+  String get themeModeName => _themeModeName;
+  String? get validationError => _validationError;
+  String? get statusBanner => _statusBanner;
+  bool get statusIsWarning => _statusIsWarning;
+
+  bool get hasUnsavedChanges =>
+      PresetMessageModel.normalize(_draftMessage) !=
+      PresetMessageModel.normalize(_savedMessage);
+
+  String get effectiveApiKey {
+    final local = _userApiKey.trim();
+    if (local.isNotEmpty) return local;
+    return _envGeminiApiKey.trim();
+  }
+
+  Future<void> initialize() async {
+    try {
+      final storedMsg = await _bridge.loadString(_savedMessageStorageKey);
+      final storedConsent = await _bridge.loadString(_cloudConsentStorageKey);
+      final storedKey = await _bridge.loadString(_apiKeyStorageKey);
+      final storedTheme = await _bridge.loadString(_themeModeStorageKey);
+
+      if (storedMsg != null &&
+          PresetMessageModel.validate(storedMsg).isValid) {
+        _savedMessage = PresetMessageModel.normalize(storedMsg);
+        _draftMessage = _savedMessage;
+      }
+      _cloudNeuralOptIn = storedConsent == 'true';
+      if (storedKey != null) {
+        _userApiKey = storedKey;
+      }
+      if (storedTheme == 'light' ||
+          storedTheme == 'dark' ||
+          storedTheme == 'system') {
+        _themeModeName = storedTheme!;
+      }
+      _detectedLanguage = LanguageDetector.detect(_draftMessage);
+      await _refreshTierIndicator(_draftMessage, _detectedLanguage);
+    } catch (_) {
+      // Keep safe defaults if native storage is unavailable during headless tests.
+      _detectedLanguage = LanguageDetector.detect(_draftMessage);
+    } finally {
+      _isInitialized = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refreshTierIndicator(
+    String message,
+    DetectedLanguage language,
+  ) async {
+    if (PresetMessageModel.bundledKoreAssetFor(message) != null) {
+      _activeTier = VoiceSynthesisTier.bundledKoreNeural;
+      return;
+    }
+    try {
+      final cacheFile = PresetMessageModel.cacheFilenameFor(
+        message: message,
+        language: language,
+      );
+      if (await _bridge.hasCachedWav(cacheFile)) {
+        _activeTier = VoiceSynthesisTier.cachedKoreNeural;
+        return;
+      }
+    } catch (_) {
+      // Ignore bridge lookup errors and fall back to on-device indicator.
+    }
+    _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
+  }
+
+  void updateDraftMessage(String value) {
+    _draftMessage = value;
+    _detectedLanguage = LanguageDetector.detect(value);
+    final check = PresetMessageModel.validate(value);
+    if (check.isValid) {
+      _validationError = null;
+      if (PresetMessageModel.bundledKoreAssetFor(value) != null) {
+        _activeTier = VoiceSynthesisTier.bundledKoreNeural;
+      } else {
+        _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
+        _refreshTierIndicator(value, _detectedLanguage).then((_) {
+          notifyListeners();
+        });
+      }
+    }
+    notifyListeners();
+  }
+
+  void applyExamplePreset(String presetText) {
+    _statusBanner = null;
+    _statusIsWarning = false;
+    updateDraftMessage(presetText);
+  }
+
+  Future<void> setThemeModeName(String modeName) async {
+    if (modeName != 'system' && modeName != 'light' && modeName != 'dark') {
+      return;
+    }
+    _themeModeName = modeName;
+    notifyListeners();
+    try {
+      await _bridge.saveString(_themeModeStorageKey, modeName);
+    } catch (_) {
+      // Non-fatal in test environments.
+    }
+  }
+
+  Future<void> setCloudNeuralOptIn(bool enabled) async {
+    _cloudNeuralOptIn = enabled;
+    notifyListeners();
+    try {
+      await _bridge.saveString(
+        _cloudConsentStorageKey,
+        enabled ? 'true' : 'false',
+      );
+    } catch (_) {
+      // Non-fatal in test environments.
+    }
+  }
+
+  Future<void> setUserApiKey(String key) async {
+    _userApiKey = key.trim();
+    notifyListeners();
+    try {
+      await _bridge.saveString(_apiKeyStorageKey, _userApiKey);
+    } catch (_) {
+      // Non-fatal in test environments.
+    }
+  }
+
+  /// Validates and saves the preset message locally (and pre-synthesizes a cached
+  /// lifelike `Kore` `.wav` if optional consented neural pre-synthesis is active).
+  Future<bool> savePresetMessage() async {
+    final validation = PresetMessageModel.validate(_draftMessage);
+    if (!validation.isValid) {
+      _validationError = validation.errorMessage;
+      _statusBanner = null;
+      notifyListeners();
+      return false;
+    }
+
+    _validationError = null;
+    _isBusy = true;
+    _statusBanner = null;
+    _statusIsWarning = false;
+    notifyListeners();
+
+    final normalized = validation.sanitizedMessage;
+    final language = LanguageDetector.detect(normalized);
+    _detectedLanguage = language;
+
+    try {
+      await _bridge.saveString(_savedMessageStorageKey, normalized);
+      _savedMessage = normalized;
+      _draftMessage = normalized;
+
+      final bundled = PresetMessageModel.bundledKoreAssetFor(normalized);
+      if (bundled != null) {
+        _activeTier = VoiceSynthesisTier.bundledKoreNeural;
+        _statusBanner =
+            'Saved preset message (${language.englishName}) — ready offline with '
+            'lifelike female neural voice.';
+        return true;
+      }
+
+      final cacheFile = PresetMessageModel.cacheFilenameFor(
+        message: normalized,
+        language: language,
+      );
+      if (await _bridge.hasCachedWav(cacheFile)) {
+        _activeTier = VoiceSynthesisTier.cachedKoreNeural;
+        _statusBanner =
+            'Saved preset message (${language.englishName}) — cached lifelike '
+            'female neural voice ready offline.';
+        return true;
+      }
+
+      if (_cloudNeuralOptIn && effectiveApiKey.isNotEmpty) {
+        try {
+          final wavBytes = await _neuralSynthesizer.synthesizeKoreWav(
+            text: normalized,
+            bcp47Tag: language.bcp47Tag,
+            apiKey: effectiveApiKey,
+          );
+          await _bridge.writeCachedWav(cacheFile, wavBytes);
+          _activeTier = VoiceSynthesisTier.cachedKoreNeural;
+          _statusBanner =
+              'Saved & pre-cached lifelike female neural voice (Kore · '
+              '${language.englishName}) for offline playback.';
+          return true;
+        } catch (_) {
+          _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
+          _statusIsWarning = true;
+          _statusBanner =
+              'Saved locally. Offline or neural endpoint unreachable — '
+              'using 100% offline on-device native female voice (${language.englishName}).';
+          return true;
+        }
+      }
+
+      _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
+      _statusBanner =
+          'Saved preset message locally (${language.englishName} · '
+          '100% offline native female voice ready).';
+      return true;
+    } on PlatformException catch (e) {
+      _statusIsWarning = true;
+      _statusBanner =
+          'Could not save to device storage (${e.code}). Verify app storage access and retry.';
+      return false;
+    } catch (_) {
+      _statusIsWarning = true;
+      _statusBanner =
+          'Could not save preset message locally. Please tap Save again.';
+      return false;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Speaks the current textbox message aloud through the device speakers
+  /// in the personalized native female voice for the detected language.
+  Future<VoicePlaybackOutcome?> previewVoiceOnSpeaker() async {
+    final validation = PresetMessageModel.validate(_draftMessage);
+    if (!validation.isValid) {
+      _validationError = validation.errorMessage;
+      _statusBanner = null;
+      notifyListeners();
+      return null;
+    }
+
+    _validationError = null;
+    _isBusy = true;
+    _isPlayingPreview = true;
+    _statusBanner = null;
+    _statusIsWarning = false;
+    notifyListeners();
+
+    final normalized = validation.sanitizedMessage;
+    final language = LanguageDetector.detect(normalized);
+    _detectedLanguage = language;
+
+    try {
+      await _bridge.stopPlayback();
+
+      // Tier 1: Bundled 100% lifelike Kore female `.wav` preset.
+      final bundledAsset = PresetMessageModel.bundledKoreAssetFor(normalized);
+      if (bundledAsset != null) {
+        await _bridge.playBundledAsset(bundledAsset);
+        _activeTier = VoiceSynthesisTier.bundledKoreNeural;
+        final note =
+            'Playing lifelike female voice (${language.englishName} · Kore) via speaker.';
+        _statusBanner = note;
+        return VoicePlaybackOutcome(
+          tier: _activeTier,
+          language: language,
+          statusNote: note,
+        );
+      }
+
+      // Tier 2: Pre-cached local `.wav` in sandboxed storage (100% offline).
+      final cacheFile = PresetMessageModel.cacheFilenameFor(
+        message: normalized,
+        language: language,
+      );
+      if (await _bridge.hasCachedWav(cacheFile)) {
+        await _bridge.playCachedWav(cacheFile);
+        _activeTier = VoiceSynthesisTier.cachedKoreNeural;
+        final note =
+            'Playing cached lifelike female voice (${language.englishName} · Kore) offline via speaker.';
+        _statusBanner = note;
+        return VoicePlaybackOutcome(
+          tier: _activeTier,
+          language: language,
+          statusNote: note,
+        );
+      }
+
+      // Tier 3: Optional user-consented neural pre-synthesis -> cache -> local speaker.
+      if (_cloudNeuralOptIn && effectiveApiKey.isNotEmpty) {
+        try {
+          final wavBytes = await _neuralSynthesizer.synthesizeKoreWav(
+            text: normalized,
+            bcp47Tag: language.bcp47Tag,
+            apiKey: effectiveApiKey,
+          );
+          await _bridge.writeCachedWav(cacheFile, wavBytes);
+          await _bridge.playCachedWav(cacheFile);
+          _activeTier = VoiceSynthesisTier.cachedKoreNeural;
+          final note =
+              'Pre-synthesized & playing lifelike female voice (${language.englishName} · Kore) via speaker.';
+          _statusBanner = note;
+          return VoicePlaybackOutcome(
+            tier: _activeTier,
+            language: language,
+            statusNote: note,
+          );
+        } catch (_) {
+          // Graceful Airplane Mode / offline fallback to on-device native female TTS.
+          await _bridge.speakOnDeviceFemale(
+            text: normalized,
+            bcp47Tag: language.bcp47Tag,
+          );
+          _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
+          _statusIsWarning = true;
+          final note =
+              'Offline / Airplane Mode fallback — speaking in on-device native '
+              '${language.englishName} female voice via speaker.';
+          _statusBanner = note;
+          return VoicePlaybackOutcome(
+            tier: _activeTier,
+            language: language,
+            statusNote: note,
+          );
+        }
+      }
+
+      // Tier 4: 100% offline on-device native female voice matched to detected locale.
+      await _bridge.speakOnDeviceFemale(
+        text: normalized,
+        bcp47Tag: language.bcp47Tag,
+      );
+      _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
+      final note =
+          'Speaking in 100% offline native ${language.englishName} female voice via speaker.';
+      _statusBanner = note;
+      return VoicePlaybackOutcome(
+        tier: _activeTier,
+        language: language,
+        statusNote: note,
+      );
+    } on PlatformException catch (e) {
+      _isPlayingPreview = false;
+      _statusIsWarning = true;
+      _statusBanner =
+          'Speaker output unavailable (${e.message ?? e.code}). Check audio permissions or speaker volume and retry.';
+      return null;
+    } catch (_) {
+      _isPlayingPreview = false;
+      _statusIsWarning = true;
+      _statusBanner =
+          'Speaker preview could not start. Check device audio output and tap Preview again.';
+      return null;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopVoicePreview() async {
+    try {
+      await _bridge.stopPlayback();
+    } catch (_) {
+      // Ignore stop errors when nothing is playing.
+    } finally {
+      _isPlayingPreview = false;
+      _statusBanner = 'Stopped speaker preview.';
+      _statusIsWarning = false;
+      notifyListeners();
+    }
+  }
+}
