@@ -1,0 +1,4 @@
+// Application-level settings for the Runner target.
+PRODUCT_NAME = Rousegrid
+PRODUCT_BUNDLE_IDENTIFIER = com.crispvanelabs.rousegrid
+PRODUCT_COPYRIGHT = Copyright © 2026 Rousegrid Contributors. All rights reserved.
