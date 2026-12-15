@@ -77,10 +77,13 @@ class MainActivity : FlutterActivity() {
     }
 
     private val playbackAudioAttributes: AudioAttributes by lazy {
-        AudioAttributes.Builder()
+        val builder = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            builder.setHapticChannelsMuted(false)
+        }
+        builder.build()
     }
 
     private val vibrationAudioAttributes: AudioAttributes by lazy {
@@ -582,7 +585,7 @@ class MainActivity : FlutterActivity() {
                     return
                 }
                 try {
-                    stopAllOutput()
+                    stopAudioPlaybackOnly()
                     val tempFile = File(deviceProtectedContext().cacheDir, "active_playback.wav")
                     FileOutputStream(tempFile).use { it.write(bytes) }
                     playAudioFileOnSpeaker(tempFile, waitForCompletion, result)
@@ -612,7 +615,7 @@ class MainActivity : FlutterActivity() {
                     result.error("INVALID_ARGS", "Missing spoken text", null)
                     return
                 }
-                stopAllOutput()
+                stopAudioPlaybackOnly()
                 initTtsIfNeeded()
                 if (waitForCompletion) {
                     synchronized(this) {
@@ -827,7 +830,7 @@ class MainActivity : FlutterActivity() {
         waitForCompletion: Boolean,
         result: MethodChannel.Result,
     ) {
-        stopAllOutput()
+        stopAudioPlaybackOnly()
         val player = MediaPlayer()
         player.setAudioAttributes(playbackAudioAttributes)
         player.setVolume(1.0f, 1.0f)
@@ -938,12 +941,15 @@ class MainActivity : FlutterActivity() {
 
     private fun triggerAlarmVibrationPulse() {
         try {
+            if (RousegridAlarmScheduler.isFocusOrDoNotDisturbActive(applicationContext)) return
             val vibrator = resolveVibrator() ?: return
             if (!vibrator.hasVibrator()) return
-            val effect = VibrationEffect.createWaveform(
-                longArrayOf(0L, 260L, 120L, 340L),
-                -1,
-            )
+            val timings = longArrayOf(0L, 300L, 140L, 380L)
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 255), -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
                 vibrator.vibrate(effect, attrs)
@@ -962,9 +968,12 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun stopAllOutput() {
-        RousegridAlarmScheduler.dismissAlarmNotification(applicationContext)
-        cancelVibration()
+    /**
+     * Stops active speaker playback (`MediaPlayer` / `TextToSpeech`) before starting the next
+     * audio segment WITHOUT cancelling an active concurrent vibration pulse or dismissing the
+     * ongoing alarm notification (`Audible + Vibration` mode).
+     */
+    private fun stopAudioPlaybackOnly() {
         pendingUtterance = null
         activeUtteranceId = null
         mediaPlayer?.let { player ->
@@ -981,6 +990,12 @@ class MainActivity : FlutterActivity() {
         mediaPlayer = null
         tts?.stop()
         completePendingPlayback()
+    }
+
+    private fun stopAllOutput() {
+        RousegridAlarmScheduler.dismissAlarmNotification(applicationContext)
+        cancelVibration()
+        stopAudioPlaybackOnly()
     }
 
     @Suppress("DEPRECATION")

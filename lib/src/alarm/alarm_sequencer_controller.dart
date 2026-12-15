@@ -387,11 +387,10 @@ class AlarmSequencerController extends ChangeNotifier {
         _phase = AlarmRingPhase.speakingPresetMessage;
         notifyListeners();
 
-        await _emitVibrationPulseIfEnabled();
-        if (!_isTokenActive(token)) return;
-
         if (outputMode.playsAudio) {
           for (int i = 0; i < normalizedMessages.length; i++) {
+            await _emitVibrationPulseIfEnabled();
+            if (!_isTokenActive(token)) return;
             final entryMsg = normalizedMessages[i];
             final entryLang = LanguageDetector.detect(entryMsg);
             if (_activeAlarmMessage != entryMsg ||
@@ -411,6 +410,8 @@ class AlarmSequencerController extends ChangeNotifier {
             }
           }
         } else {
+          await _emitVibrationPulseIfEnabled();
+          if (!_isTokenActive(token)) return;
           await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
         }
         if (!_isTokenActive(token)) return;

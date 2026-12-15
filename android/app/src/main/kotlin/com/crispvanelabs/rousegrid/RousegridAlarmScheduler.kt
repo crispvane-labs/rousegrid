@@ -7,7 +7,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -19,8 +24,12 @@ object RousegridAlarmScheduler {
     private const val DEFAULT_REMINDER =
         "Do not drink coffee right after waking up — drink a full glass of water first."
 
-    private const val ALARM_CHANNEL_ID = "rousegrid_wakeup_alarm_v3"
-    private const val ALARM_SILENT_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_vibrate_v2"
+    private const val LEGACY_ALARM_CHANNEL_V3 = "rousegrid_wakeup_alarm_v3"
+    private const val LEGACY_VIBRATE_CHANNEL_V2 = "rousegrid_wakeup_vibrate_v2"
+    private const val ALARM_AUDIBLE_ONLY_CHANNEL_ID = "rousegrid_wakeup_audible_only_v4"
+    private const val ALARM_AUDIBLE_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_audible_vibrate_v4"
+    private const val ALARM_SILENT_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_vibrate_only_v4"
+    private val WAKEUP_VIBRATION_PATTERN = longArrayOf(0L, 300L, 140L, 380L)
     private const val DAILY_ALARM_REQ_CODE = 8801
     private const val FULL_SCREEN_REQ_CODE = 8802
     const val ALARM_NOTIFICATION_ID = 8803
@@ -153,7 +162,8 @@ object RousegridAlarmScheduler {
             ?.takeIf { it.isNotBlank() }
             ?: DEFAULT_REMINDER
         val outputMode = prefs.getString(OUTPUT_MODE_STORAGE_KEY, "audible_only") ?: "audible_only"
-        val playsAudio = outputMode != "vibration_only"
+        val shouldVibrate =
+            outputMode == "audible_and_vibration" || outputMode == "vibration_only"
 
         val launchIntent = Intent(app, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -171,35 +181,59 @@ object RousegridAlarmScheduler {
         try {
             val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             if (nm != null) {
-                val activeChannelId = if (playsAudio) ALARM_CHANNEL_ID else ALARM_SILENT_VIBRATE_CHANNEL_ID
-                if (playsAudio) {
-                    val channel = NotificationChannel(
-                        ALARM_CHANNEL_ID,
-                        "Wake-Up Alarm Alerts",
-                        NotificationManager.IMPORTANCE_HIGH,
-                    ).apply {
-                        description = "Full-screen wake-up spoken reminder alerts synced with phone volume"
-                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                        setBypassDnd(false)
-                        enableVibration(outputMode == "audible_and_vibration")
-                        // Silent channel sound so Rousegrid's volume-synced Wake-Up Alarm Audio Loop
-                        // controls speaker output cleanly without a competing STREAM_ALARM ringtone.
-                        setSound(null, null)
+                runCatching { nm.deleteNotificationChannel(LEGACY_ALARM_CHANNEL_V3) }
+                runCatching { nm.deleteNotificationChannel(LEGACY_VIBRATE_CHANNEL_V2) }
+
+                // Android NotificationChannel vibration settings are immutable per channel ID
+                // once created, so each output mode uses its own dedicated channel ID.
+                val activeChannelId = when (outputMode) {
+                    "audible_and_vibration" -> {
+                        val ch = NotificationChannel(
+                            ALARM_AUDIBLE_VIBRATE_CHANNEL_ID,
+                            "Wake-Up Alarm Alerts (Audible + Vibration)",
+                            NotificationManager.IMPORTANCE_HIGH,
+                        ).apply {
+                            description = "Full-screen wake-up spoken reminder alerts with vibration"
+                            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                            setBypassDnd(false)
+                            enableVibration(true)
+                            vibrationPattern = WAKEUP_VIBRATION_PATTERN
+                            setSound(null, null)
+                        }
+                        nm.createNotificationChannel(ch)
+                        ALARM_AUDIBLE_VIBRATE_CHANNEL_ID
                     }
-                    nm.createNotificationChannel(channel)
-                } else {
-                    val silentChannel = NotificationChannel(
-                        ALARM_SILENT_VIBRATE_CHANNEL_ID,
-                        "Wake-Up Silent Vibration Alerts",
-                        NotificationManager.IMPORTANCE_HIGH,
-                    ).apply {
-                        description = "0 dB silent vibration-only wake-up alerts"
-                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                        setBypassDnd(false)
-                        enableVibration(true)
-                        setSound(null, null)
+                    "vibration_only" -> {
+                        val ch = NotificationChannel(
+                            ALARM_SILENT_VIBRATE_CHANNEL_ID,
+                            "Wake-Up Silent Vibration Alerts",
+                            NotificationManager.IMPORTANCE_HIGH,
+                        ).apply {
+                            description = "0 dB silent vibration-only wake-up alerts"
+                            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                            setBypassDnd(false)
+                            enableVibration(true)
+                            vibrationPattern = WAKEUP_VIBRATION_PATTERN
+                            setSound(null, null)
+                        }
+                        nm.createNotificationChannel(ch)
+                        ALARM_SILENT_VIBRATE_CHANNEL_ID
                     }
-                    nm.createNotificationChannel(silentChannel)
+                    else -> {
+                        val ch = NotificationChannel(
+                            ALARM_AUDIBLE_ONLY_CHANNEL_ID,
+                            "Wake-Up Alarm Alerts (Audible Only)",
+                            NotificationManager.IMPORTANCE_HIGH,
+                        ).apply {
+                            description = "Full-screen wake-up spoken reminder alerts (speaker only)"
+                            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                            setBypassDnd(false)
+                            enableVibration(false)
+                            setSound(null, null)
+                        }
+                        nm.createNotificationChannel(ch)
+                        ALARM_AUDIBLE_ONLY_CHANNEL_ID
+                    }
                 }
 
                 val notification = Notification.Builder(app, activeChannelId)
@@ -207,7 +241,7 @@ object RousegridAlarmScheduler {
                     .setContentTitle("Rousegrid Wake-Up Reminder")
                     .setContentText(message)
                     .setStyle(Notification.BigTextStyle().bigText(message))
-                    .setCategory(Notification.CATEGORY_REMINDER)
+                    .setCategory(Notification.CATEGORY_ALARM)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setOngoing(true)
                     .setAutoCancel(true)
@@ -220,8 +254,48 @@ object RousegridAlarmScheduler {
         } catch (_: Exception) {
         }
 
+        if (shouldVibrate) {
+            emitInitialWakeupHardwareVibration(app)
+        }
+
         try {
             app.startActivity(launchIntent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun emitInitialWakeupHardwareVibration(context: Context) {
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
+                    ?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator == null || !vibrator.hasVibrator()) return
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(
+                    WAKEUP_VIBRATION_PATTERN,
+                    intArrayOf(0, 255, 0, 255),
+                    -1,
+                )
+            } else {
+                VibrationEffect.createWaveform(WAKEUP_VIBRATION_PATTERN, -1)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(
+                    effect,
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
+                )
+            } else {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(effect, attrs)
+            }
         } catch (_: Exception) {
         }
     }

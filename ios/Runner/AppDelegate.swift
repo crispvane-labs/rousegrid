@@ -319,9 +319,11 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       }
 
     case "triggerVibrationPulse":
-      AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-      let generator = UINotificationFeedbackGenerator()
-      generator.notificationOccurred(.warning)
+      if (currentFocusOrDndStatusMap()["isActive"] as? Bool) != true {
+        AudioServicesPlayAlertSound(kSystemSoundID_Vibrate)
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.warning)
+      }
       result(nil)
 
     case "stopVibration":

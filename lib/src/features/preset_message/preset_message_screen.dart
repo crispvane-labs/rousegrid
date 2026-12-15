@@ -533,11 +533,15 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
               ),
               const SizedBox(height: 10),
               Text(
-                alarm.activeOutputMode.playsAudio
+                alarm.activeOutputMode == AlarmOutputMode.audibleAndVibration
                     ? 'Mode: ${alarm.activeOutputMode.title} · '
-                        'Voice: ${alarm.activeAlarmLanguage.badgeLabel}'
-                    : 'Mode: Vibration Only (0 dB Silent Speaker) · '
-                        'Vibration pulses: ${alarm.vibrationPulseCount}',
+                        'Voice: ${alarm.activeAlarmLanguage.badgeLabel} · '
+                        'Vibration pulses: ${alarm.vibrationPulseCount}'
+                    : alarm.activeOutputMode.playsAudio
+                        ? 'Mode: ${alarm.activeOutputMode.title} · '
+                            'Voice: ${alarm.activeAlarmLanguage.badgeLabel}'
+                        : 'Mode: Vibration Only (0 dB Silent Speaker) · '
+                            'Vibration pulses: ${alarm.vibrationPulseCount}',
                 key: const Key('active_alarm_output_mode_text'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onErrorContainer,
