@@ -77,6 +77,25 @@ void main() {
         key: AlertTimeLimitModel.keyResetDefault,
       );
       expect(d, '30');
+
+      // Select-all replacement: first digit replaces entire highlighted '30',
+      // and Backspace deletes entire highlighted selection in one press.
+      expect(
+        AlertTimeLimitModel.applyNumberPadKey(
+          currentDigits: '30',
+          key: '2',
+          isAllSelected: true,
+        ),
+        '2',
+      );
+      expect(
+        AlertTimeLimitModel.applyNumberPadKey(
+          currentDigits: '30',
+          key: AlertTimeLimitModel.keyBackspace,
+          isAllSelected: true,
+        ),
+        '',
+      );
     });
   });
 
@@ -253,6 +272,79 @@ void main() {
         findsOneWidget,
       );
       expect(bridge.storage['rousegrid.max_alert_minutes.v1'], '30');
+    },
+  );
+
+  testWidgets(
+    'Feature 4 of 14: Set Max Alert Time Limit pane auto-highlights (select all) minute number when active and replaces selection on first digit',
+    (WidgetTester tester) async {
+      final bridge = FakeVoicePlatformBridge();
+      final controller = PresetMessageController(bridge: bridge);
+      await controller.initialize();
+      await controller.setThemeModeName('light');
+
+      await tester.pumpWidget(RousegridApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      final openPadBtn = find.byKey(const Key('open_number_pad_button'));
+      await tester.ensureVisible(openPadBtn);
+      await tester.tap(openPadBtn);
+      await tester.pumpAndSettle();
+
+      // 1. Minute value '30' is auto-highlighted (Select All) immediately on pane open.
+      Container highlightBox() => tester.widget<Container>(
+        find.byKey(const Key('minute_select_all_highlight')),
+      );
+
+      String readoutText() => tester
+          .widget<Text>(find.byKey(const Key('number_pad_display_text')))
+          .data!;
+
+      expect(readoutText(), '30');
+      expect(
+        (highlightBox().decoration! as BoxDecoration).color,
+        const Color(0xFF000000),
+      );
+
+      // 2. Tapping '2' then '5' WITHOUT tapping Clear replaces selected '30' -> '25'
+      // and clears the select-all highlight after replacement.
+      await tester.ensureVisible(find.byKey(const Key('numpad_key_2')));
+      await tester.tap(find.byKey(const Key('numpad_key_2')));
+      await tester.pumpAndSettle();
+      expect(readoutText(), '2');
+      expect(
+        (highlightBox().decoration! as BoxDecoration).color,
+        Colors.transparent,
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('numpad_key_5')));
+      await tester.tap(find.byKey(const Key('numpad_key_5')));
+      await tester.pumpAndSettle();
+      expect(readoutText(), '25');
+
+      // 3. Tapping the readout box re-highlights ('Select All') '25', and Backspace clears all in 1 tap.
+      await tester.tap(find.byKey(const Key('number_pad_readout_box')));
+      await tester.pumpAndSettle();
+      expect(
+        (highlightBox().decoration! as BoxDecoration).color,
+        const Color(0xFF000000),
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('numpad_key_backspace')));
+      await tester.tap(find.byKey(const Key('numpad_key_backspace')));
+      await tester.pumpAndSettle();
+      expect(find.text('—'), findsOneWidget);
+
+      // Enter 45 and save cleanly.
+      await tester.tap(find.byKey(const Key('numpad_key_4')));
+      await tester.tap(find.byKey(const Key('numpad_key_5')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('numpad_save_button')));
+      await tester.tap(find.byKey(const Key('numpad_save_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Max Alert Time Limit: 45 mins'), findsOneWidget);
+      expect(bridge.storage['rousegrid.max_alert_minutes.v1'], '45');
     },
   );
 }

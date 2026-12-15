@@ -72,9 +72,15 @@ class AlertTimeLimitModel {
 
   /// Applies a single number-pad button press (`'0'`–`'9'`, [keyBackspace],
   /// [keyClear], or [keyResetDefault]) to [currentDigits].
+  ///
+  /// When [isAllSelected] is `true` (for example, immediately upon opening the
+  /// `'Set Max Alert Time Limit'` pane where the minute value is auto-selected),
+  /// typing a digit replaces the entire selection, and pressing Backspace
+  /// deletes the entire selection in a single action.
   static String applyNumberPadKey({
     required String currentDigits,
     required String key,
+    bool isAllSelected = false,
   }) {
     if (key == keyClear) {
       return '';
@@ -83,10 +89,13 @@ class AlertTimeLimitModel {
       return '$defaultMinutes';
     }
     if (key == keyBackspace) {
-      if (currentDigits.isEmpty) return '';
+      if (currentDigits.isEmpty || isAllSelected) return '';
       return currentDigits.substring(0, currentDigits.length - 1);
     }
     if (RegExp(r'^\d$').hasMatch(key)) {
+      if (isAllSelected) {
+        return key;
+      }
       if (currentDigits == '0') {
         // Replace leading standalone zero unless user typed 0 again.
         return key;

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../alarm/alert_time_limit_model.dart';
@@ -32,12 +33,48 @@ class MaxTimeLimitNumberPadDialog extends StatefulWidget {
 class _MaxTimeLimitNumberPadDialogState
     extends State<MaxTimeLimitNumberPadDialog> {
   late String _digits;
+  late bool _isMinuteSelectedAll;
+  late final FocusNode _paneFocusNode;
+  late final TextEditingController _minuteSelectionController;
   String? _errorText;
 
   @override
   void initState() {
     super.initState();
     _digits = '${widget.initialMinutes}';
+    _isMinuteSelectedAll = _digits.isNotEmpty;
+    _paneFocusNode = FocusNode(debugLabel: 'max_time_limit_pane_focus');
+    _minuteSelectionController = TextEditingController(text: _digits);
+    _syncSelectionController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _paneFocusNode.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _paneFocusNode.dispose();
+    _minuteSelectionController.dispose();
+    super.dispose();
+  }
+
+  void _syncSelectionController() {
+    _minuteSelectionController.value = TextEditingValue(
+      text: _digits,
+      selection: _isMinuteSelectedAll && _digits.isNotEmpty
+          ? TextSelection(baseOffset: 0, extentOffset: _digits.length)
+          : TextSelection.collapsed(offset: _digits.length),
+    );
+  }
+
+  void _selectAllMinutesIfNonEmpty() {
+    if (_digits.isEmpty) return;
+    setState(() {
+      _isMinuteSelectedAll = true;
+      _syncSelectionController();
+    });
   }
 
   void _pressKey(String key) {
@@ -45,12 +82,49 @@ class _MaxTimeLimitNumberPadDialogState
       _digits = AlertTimeLimitModel.applyNumberPadKey(
         currentDigits: _digits,
         key: key,
+        isAllSelected: _isMinuteSelectedAll,
       );
+      // Auto-select all again when resetting to the 30-minute default;
+      // collapse selection to normal append/edit mode on digit/clear/backspace.
+      _isMinuteSelectedAll =
+          key == AlertTimeLimitModel.keyResetDefault && _digits.isNotEmpty;
+      _syncSelectionController();
       final check = AlertTimeLimitModel.validateDigits(_digits);
       if (check.isValid) {
         _errorText = null;
       }
     });
+  }
+
+  KeyEventResult _handleHardwareKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final isSelectAllShortcut =
+        key == LogicalKeyboardKey.keyA &&
+        (HardwareKeyboard.instance.isMetaPressed ||
+            HardwareKeyboard.instance.isControlPressed);
+    if (isSelectAllShortcut) {
+      _selectAllMinutesIfNonEmpty();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.delete) {
+      _pressKey(AlertTimeLimitModel.keyBackspace);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _handleSave();
+      return KeyEventResult.handled;
+    }
+    final ch = event.character;
+    if (ch != null && RegExp(r'^\d$').hasMatch(ch)) {
+      _pressKey(ch);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   void _handleSave() {
@@ -99,79 +173,117 @@ class _MaxTimeLimitNumberPadDialogState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final displayValue = _digits.isEmpty ? '—' : _digits;
+    final bool highlightAll = _isMinuteSelectedAll && _digits.isNotEmpty;
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'Set Max Alert Time Limit',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colorScheme.outline, width: 1.5),
+      ),
+      child: Focus(
+        focusNode: _paneFocusNode,
+        autofocus: true,
+        onKeyEvent: _handleHardwareKeyEvent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Set Max Alert Time Limit',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Enter how many minutes the alarm will sound before stopping '
-                'automatically (${AlertTimeLimitModel.minMinutes}–'
-                '${AlertTimeLimitModel.maxMinutes} mins · Default: '
-                '${AlertTimeLimitModel.defaultMinutes} mins).',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                const SizedBox(height: 4),
+                Text(
+                  'Enter how many minutes the alarm will sound before stopping '
+                  'automatically (${AlertTimeLimitModel.minMinutes}–'
+                  '${AlertTimeLimitModel.maxMinutes} mins · Default: '
+                  '${AlertTimeLimitModel.defaultMinutes} mins).',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 14),
 
-              // Digital Readout Box
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: _errorText != null
-                        ? colorScheme.error
-                        : colorScheme.outlineVariant,
-                    width: _errorText != null ? 2 : 1,
+                // Digital Readout Box (auto-highlights / selects all minute digits when pane opens,
+                // and re-selects all if tapped).
+                Semantics(
+                  textField: true,
+                  focused: true,
+                  selected: highlightAll,
+                  label: 'Alert time limit minutes',
+                  value: highlightAll
+                      ? '$displayValue (${_digits == '1' ? 'min' : 'mins'}, all digits selected)'
+                      : '$displayValue ${_digits == '1' ? 'min' : 'mins'}',
+                  child: InkWell(
+                    key: const Key('number_pad_readout_box'),
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: _digits.isEmpty ? null : _selectAllMinutesIfNonEmpty,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: _errorText != null
+                              ? colorScheme.error
+                              : colorScheme.outline,
+                          width: _errorText != null ? 2.0 : 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Container(
+                            key: const Key('minute_select_all_highlight'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: highlightAll
+                                  ? colorScheme.primary
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              displayValue,
+                              key: const Key('number_pad_display_text'),
+                              style: theme.textTheme.displaySmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: highlightAll
+                                    ? colorScheme.onPrimary
+                                    : colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _digits == '1' ? 'min' : 'mins',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      displayValue,
-                      key: const Key('number_pad_display_text'),
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _digits == '1' ? 'min' : 'mins',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
 
               if (_errorText != null) ...[
                 const SizedBox(height: 8),
@@ -301,7 +413,8 @@ class _MaxTimeLimitNumberPadDialogState
                   ),
                 ],
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
