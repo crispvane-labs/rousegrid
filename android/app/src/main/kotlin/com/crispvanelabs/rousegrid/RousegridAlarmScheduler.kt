@@ -7,8 +7,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import org.json.JSONObject
 import java.util.Calendar
@@ -21,7 +19,7 @@ object RousegridAlarmScheduler {
     private const val DEFAULT_REMINDER =
         "Do not drink coffee right after waking up — drink a full glass of water first."
 
-    private const val ALARM_CHANNEL_ID = "rousegrid_wakeup_alarm_v1"
+    private const val ALARM_CHANNEL_ID = "rousegrid_wakeup_alarm_v2"
     private const val ALARM_SILENT_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_vibrate_v1"
     private const val DAILY_ALARM_REQ_CODE = 8801
     private const val FULL_SCREEN_REQ_CODE = 8802
@@ -137,22 +135,17 @@ object RousegridAlarmScheduler {
             if (nm != null) {
                 val activeChannelId = if (playsAudio) ALARM_CHANNEL_ID else ALARM_SILENT_VIBRATE_CHANNEL_ID
                 if (playsAudio) {
-                    val alarmAttrs = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
                     val channel = NotificationChannel(
                         ALARM_CHANNEL_ID,
                         "Wake-Up Alarm Alerts",
                         NotificationManager.IMPORTANCE_HIGH,
                     ).apply {
-                        description = "Full-screen wake-up spoken reminder alerts"
+                        description = "Full-screen wake-up spoken reminder alerts synced with phone volume"
                         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                        enableVibration(true)
-                        setSound(
-                            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-                            alarmAttrs,
-                        )
+                        enableVibration(outputMode == "audible_and_vibration")
+                        // Silent channel sound so Rousegrid's volume-synced Wake-Up Alarm Audio Loop
+                        // controls speaker output cleanly without a competing STREAM_ALARM ringtone.
+                        setSound(null, null)
                     }
                     nm.createNotificationChannel(channel)
                 } else {
@@ -181,11 +174,6 @@ object RousegridAlarmScheduler {
                     .setContentIntent(fullScreenPi)
                     .setFullScreenIntent(fullScreenPi, true)
                     .build()
-                    .apply {
-                        if (playsAudio) {
-                            flags = flags or Notification.FLAG_INSISTENT
-                        }
-                    }
 
                 nm.notify(ALARM_NOTIFICATION_ID, notification)
             }

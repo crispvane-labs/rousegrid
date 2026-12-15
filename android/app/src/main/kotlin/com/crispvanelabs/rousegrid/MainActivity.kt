@@ -2,10 +2,13 @@ package com.crispvanelabs.rousegrid
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -23,6 +26,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Base64
+import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -50,22 +54,125 @@ class MainActivity : FlutterActivity() {
     private var voiceMethodChannel: MethodChannel? = null
     private var pendingUtterance: Triple<String, String, Boolean>? = null
     private var pendingPlaybackResult: MethodChannel.Result? = null
+    private var volumeReceiverRegistered: Boolean = false
 
-    private val alarmAudioAttributes: AudioAttributes by lazy {
+    private val playbackAudioAttributes: AudioAttributes by lazy {
         AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
     }
 
+    private val vibrationAudioAttributes: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+    }
+
+    private val volumeChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            pushCurrentDeviceVolumeToFlutter()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
         initTtsIfNeeded()
         captureAlarmTriggerFromIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        registerVolumeChangeReceiverIfNeeded()
+        pushCurrentDeviceVolumeToFlutter()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        pushCurrentDeviceVolumeToFlutter()
+    }
+
+    override fun onStop() {
+        unregisterVolumeChangeReceiverIfNeeded()
+        super.onStop()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    if (audioManager != null) {
+                        val direction = when (event.keyCode) {
+                            KeyEvent.KEYCODE_VOLUME_UP -> AudioManager.ADJUST_RAISE
+                            KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER
+                            else -> AudioManager.ADJUST_TOGGLE_MUTE
+                        }
+                        audioManager.adjustStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            direction,
+                            AudioManager.FLAG_SHOW_UI,
+                        )
+                        pushCurrentDeviceVolumeToFlutter()
+                        return true
+                    }
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun registerVolumeChangeReceiverIfNeeded() {
+        if (volumeReceiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(VOLUME_CHANGED_BROADCAST_ACTION)
+                addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(volumeChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(volumeChangeReceiver, filter)
+            }
+            volumeReceiverRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterVolumeChangeReceiverIfNeeded() {
+        if (!volumeReceiverRegistered) return
+        try {
+            unregisterReceiver(volumeChangeReceiver)
+        } catch (_: Exception) {
+        } finally {
+            volumeReceiverRegistered = false
+        }
+    }
+
+    private fun readNormalizedDeviceVolume(): Double {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 1.0
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (maxVol <= 0) return 1.0
+        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+        return (curVol.toDouble() / maxVol.toDouble()).coerceIn(0.0, 1.0)
+    }
+
+    private fun pushCurrentDeviceVolumeToFlutter() {
+        val normalized = readNormalizedDeviceVolume()
+        mainHandler.post {
+            voiceMethodChannel?.invokeMethod("onDeviceVolumeChanged", normalized)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -100,7 +207,7 @@ class MainActivity : FlutterActivity() {
         if (tts != null) return
         tts = TextToSpeech(applicationContext) { status ->
             ttsReady = (status == TextToSpeech.SUCCESS)
-            tts?.setAudioAttributes(alarmAudioAttributes)
+            tts?.setAudioAttributes(playbackAudioAttributes)
             tts?.setOnUtteranceProgressListener(
                 object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
@@ -451,6 +558,10 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
 
+            "getDeviceVolumeLevel" -> {
+                result.success(readNormalizedDeviceVolume())
+            }
+
             "consumePendingAlarmTrigger" -> {
                 val wasPending = pendingNativeAlarmLaunch
                 pendingNativeAlarmLaunch = false
@@ -468,7 +579,8 @@ class MainActivity : FlutterActivity() {
     ) {
         stopAllOutput()
         val player = MediaPlayer()
-        player.setAudioAttributes(alarmAudioAttributes)
+        player.setAudioAttributes(playbackAudioAttributes)
+        player.setVolume(1.0f, 1.0f)
         player.setDataSource(file.absolutePath)
         player.prepare()
         if (waitForCompletion) {
@@ -506,7 +618,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         val targetLocale = Locale.forLanguageTag(bcp47Tag)
-        engine.setAudioAttributes(alarmAudioAttributes)
+        engine.setAudioAttributes(playbackAudioAttributes)
         val bestVoice = selectBestFemaleVoice(engine, targetLocale)
         if (bestVoice != null) {
             engine.voice = bestVoice
@@ -517,7 +629,11 @@ class MainActivity : FlutterActivity() {
         engine.setPitch(1.03f)
         val utteranceId = "rousegrid_" + UUID.randomUUID().toString()
         activeUtteranceId = utteranceId
-        val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val params = Bundle().apply {
+            putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+        }
+        val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
         if (code == TextToSpeech.ERROR) {
             activeUtteranceId = null
             completePendingPlayback()
@@ -583,7 +699,7 @@ class MainActivity : FlutterActivity() {
                 vibrator.vibrate(effect, attrs)
             } else {
                 @Suppress("DEPRECATION")
-                vibrator.vibrate(effect, alarmAudioAttributes)
+                vibrator.vibrate(effect, vibrationAudioAttributes)
             }
         } catch (_: Exception) {
         }
@@ -670,6 +786,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        unregisterVolumeChangeReceiverIfNeeded()
         stopAllOutput()
         tts?.shutdown()
         tts = null
@@ -678,6 +795,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL_NAME = "com.crispvanelabs.rousegrid/voice"
+        private const val VOLUME_CHANGED_BROADCAST_ACTION = "android.media.VOLUME_CHANGED_ACTION"
         private const val PREFS_NAME = "rousegrid_local_prefs"
         private const val SECURE_PREFS_NAME = "rousegrid_credential_encrypted_prefs"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"

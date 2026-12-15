@@ -26,7 +26,9 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   int clearLocalDataCalls = 0;
   bool simulateSchedulePermissionDenied = false;
   bool simulatePendingNativeAlarmTrigger = false;
+  double simulatedDeviceVolumeLevel = 0.72;
   Future<void> Function()? nativeAlarmTriggerHandler;
+  void Function(double volumeLevel)? deviceVolumeChangedHandler;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
@@ -167,6 +169,23 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   Future<void> openOsAlarmPermissionSettings() async {
     openPermissionSettingsCalls++;
     eventTrace.add('openOsAlarmPermissionSettings');
+  }
+
+  @override
+  Future<double> getDeviceVolumeLevel() async {
+    return simulatedDeviceVolumeLevel;
+  }
+
+  @override
+  void setDeviceVolumeChangedHandler(
+    void Function(double volumeLevel)? handler,
+  ) {
+    deviceVolumeChangedHandler = handler;
+  }
+
+  void emitSimulatedVolumeChange(double nextLevel) {
+    simulatedDeviceVolumeLevel = nextLevel;
+    deviceVolumeChangedHandler?.call(nextLevel);
   }
 
   @override

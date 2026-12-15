@@ -242,6 +242,9 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       }
       result(nil)
 
+    case "getDeviceVolumeLevel":
+      result(1.0)
+
     case "consumePendingAlarmTrigger":
       let wasPending = pendingNativeAlarmLaunch
       pendingNativeAlarmLaunch = false

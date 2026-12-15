@@ -71,6 +71,10 @@ abstract class VoicePlatformBridge {
   });
   Future<void> cancelNativeDailyAlarm();
   Future<void> openOsAlarmPermissionSettings() async {}
+  Future<double> getDeviceVolumeLevel() async => 1.0;
+  void setDeviceVolumeChangedHandler(
+    void Function(double volumeLevel)? handler,
+  ) {}
   Future<bool> consumePendingAlarmTrigger() async => false;
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
@@ -85,6 +89,7 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
 
   final MethodChannel _channel;
   Future<void> Function()? _nativeAlarmTriggerHandler;
+  void Function(double volumeLevel)? _deviceVolumeChangedHandler;
 
   @override
   Future<String?> loadString(String key) async {
@@ -230,6 +235,20 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   }
 
   @override
+  Future<double> getDeviceVolumeLevel() async {
+    final level = await _channel.invokeMethod<double>('getDeviceVolumeLevel');
+    return (level ?? 1.0).clamp(0.0, 1.0);
+  }
+
+  @override
+  void setDeviceVolumeChangedHandler(
+    void Function(double volumeLevel)? handler,
+  ) {
+    _deviceVolumeChangedHandler = handler;
+    _refreshMethodCallHandler();
+  }
+
+  @override
   Future<bool> consumePendingAlarmTrigger() async {
     final triggered = await _channel.invokeMethod<bool>(
       'consumePendingAlarmTrigger',
@@ -240,16 +259,32 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   @override
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {
     _nativeAlarmTriggerHandler = handler;
-    if (handler == null) {
+    _refreshMethodCallHandler();
+  }
+
+  void _refreshMethodCallHandler() {
+    if (_nativeAlarmTriggerHandler == null &&
+        _deviceVolumeChangedHandler == null) {
       _channel.setMethodCallHandler(null);
-    } else {
-      _channel.setMethodCallHandler((MethodCall call) async {
-        if (call.method == 'onNativeAlarmTriggered') {
-          await _nativeAlarmTriggerHandler?.call();
-        }
-        return null;
-      });
+      return;
     }
+    _channel.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'onNativeAlarmTriggered') {
+        await _nativeAlarmTriggerHandler?.call();
+      } else if (call.method == 'onDeviceVolumeChanged') {
+        final raw = call.arguments;
+        double? parsed;
+        if (raw is num) {
+          parsed = raw.toDouble();
+        } else if (raw is Map && raw['volume'] is num) {
+          parsed = (raw['volume'] as num).toDouble();
+        }
+        if (parsed != null) {
+          _deviceVolumeChangedHandler?.call(parsed.clamp(0.0, 1.0));
+        }
+      }
+      return null;
+    });
   }
 }
 

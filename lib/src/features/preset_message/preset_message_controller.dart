@@ -16,7 +16,9 @@ class PresetMessageController extends ChangeNotifier {
     NeuralVoiceSynthesizer? neuralSynthesizer,
   })  : _bridge = bridge ?? MethodChannelVoiceBridge(),
         _neuralSynthesizer =
-            neuralSynthesizer ?? const GeminiKoreNeuralSynthesizer();
+            neuralSynthesizer ?? const GeminiKoreNeuralSynthesizer() {
+    _bridge.setDeviceVolumeChangedHandler(_handleDeviceVolumeChanged);
+  }
 
   static const String _savedMessageStorageKey = 'rousegrid.preset_message.v1';
   static const String _cloudConsentStorageKey =
@@ -57,6 +59,8 @@ class PresetMessageController extends ChangeNotifier {
   AlarmOutputMode _alarmOutputMode = AlarmOutputMode.audibleOnly;
   DailyAlarmSchedule _dailySchedule = const DailyAlarmSchedule();
   bool _osSchedulePermissionDenied = false;
+  double _deviceVolumeLevel = 1.0;
+  bool _isDisposed = false;
 
   String? _validationError;
   String? _statusBanner;
@@ -76,6 +80,9 @@ class PresetMessageController extends ChangeNotifier {
   AlarmOutputMode get alarmOutputMode => _alarmOutputMode;
   DailyAlarmSchedule get dailySchedule => _dailySchedule;
   bool get osSchedulePermissionDenied => _osSchedulePermissionDenied;
+  double get deviceVolumeLevel => _deviceVolumeLevel;
+  int get deviceVolumePercent =>
+      (_deviceVolumeLevel.clamp(0.0, 1.0) * 100).round();
   String? get validationError => _validationError;
   String? get statusBanner => _statusBanner;
   bool get statusIsWarning => _statusIsWarning;
@@ -147,6 +154,7 @@ class PresetMessageController extends ChangeNotifier {
         _themeModeName = storedTheme!;
       }
       _detectedLanguage = LanguageDetector.detect(_draftMessage);
+      await refreshDeviceVolumeLevel(notify: false);
       await _refreshTierIndicator(_draftMessage, _detectedLanguage);
       if (_dailySchedule.isEnabled) {
         await _resyncArmedNativeScheduleIfEnabled();
@@ -184,6 +192,33 @@ class PresetMessageController extends ChangeNotifier {
       await _bridge.openOsAlarmPermissionSettings();
     } catch (_) {
       // Non-fatal in headless test environments.
+    }
+  }
+
+  /// Reads the phone's current hardware volume level (`0.0`..`1.0`) so the
+  /// Wake-Up Alarm Audio Loop readout stays synchronized with the device's
+  /// volume buttons and current volume slider.
+  Future<void> refreshDeviceVolumeLevel({bool notify = true}) async {
+    try {
+      final level = (await _bridge.getDeviceVolumeLevel()).clamp(0.0, 1.0);
+      if ((_deviceVolumeLevel - level).abs() >= 0.005) {
+        _deviceVolumeLevel = level;
+        if (notify && !_isDisposed) {
+          notifyListeners();
+        }
+      }
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+  }
+
+  void _handleDeviceVolumeChanged(double nextLevel) {
+    final clamped = nextLevel.clamp(0.0, 1.0);
+    if ((_deviceVolumeLevel - clamped).abs() >= 0.005) {
+      _deviceVolumeLevel = clamped;
+      if (!_isDisposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -740,6 +775,8 @@ class PresetMessageController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _bridge.setDeviceVolumeChangedHandler(null);
     _apiKeySaveDebounce?.cancel();
     _apiKeySaveDebounce = null;
     super.dispose();

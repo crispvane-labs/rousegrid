@@ -35,6 +35,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   private var pendingPlaybackCompletion: FlutterResult?
   private weak var methodChannel: FlutterMethodChannel?
   private var pendingNativeAlarmLaunch: Bool = false
+  private var volumeObservation: NSKeyValueObservation?
   private var fallbackSecrets: [String: String] = [:]
   private static let keychainService = "com.crispvanelabs.rousegrid"
   private static let alarmLoopSoundFilename = "rousegrid_alarm_loop.wav"
@@ -60,6 +61,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   deinit {
+    volumeObservation?.invalidate()
     NotificationCenter.default.removeObserver(self)
   }
 
@@ -77,6 +79,14 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   func attach(to channel: FlutterMethodChannel) {
     self.methodChannel = channel
     UNUserNotificationCenter.current().delegate = self
+    let session = AVAudioSession.sharedInstance()
+    try? session.setActive(true)
+    volumeObservation = session.observe(\.outputVolume, options: [.new]) { [weak self] observed, _ in
+      let level = Double(observed.outputVolume)
+      DispatchQueue.main.async {
+        self?.methodChannel?.invokeMethod("onDeviceVolumeChanged", arguments: level)
+      }
+    }
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handle(call: call, result: result)
     }
@@ -272,6 +282,9 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
         }
       }
       result(nil)
+
+    case "getDeviceVolumeLevel":
+      result(Double(AVAudioSession.sharedInstance().outputVolume))
 
     case "consumePendingAlarmTrigger":
       let wasPending = pendingNativeAlarmLaunch

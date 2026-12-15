@@ -81,6 +81,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _scheduleCoordinator.handleAppResumed();
+      unawaited(widget.controller.refreshDeviceVolumeLevel());
       unawaited(widget.controller.refreshArmedSchedulePermissionStatus());
     }
   }
@@ -288,6 +289,20 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   color: colorScheme.onErrorContainer,
                 ),
               ),
+              if (alarm.activeOutputMode.playsAudio) ...[
+                const SizedBox(height: 4),
+                Text(
+                  ctrl.deviceVolumePercent == 0
+                      ? 'Audio volume: 0% (muted — press phone Volume Up button to hear audio)'
+                      : 'Audio volume: ${ctrl.deviceVolumePercent}% '
+                          '(synced with phone volume buttons)',
+                  key: const Key('active_alarm_synced_volume_text'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onErrorContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: 4),
               Text(
                 'Auto-stop time limit: '
@@ -391,6 +406,38 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  ctrl.deviceVolumePercent == 0
+                      ? Icons.volume_off_outlined
+                      : Icons.volume_up_outlined,
+                  size: 18,
+                  color: ctrl.deviceVolumePercent == 0 &&
+                          ctrl.alarmOutputMode.playsAudio
+                      ? colorScheme.error
+                      : colorScheme.onSurface,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    ctrl.deviceVolumePercent == 0 &&
+                            ctrl.alarmOutputMode.playsAudio
+                        ? 'Volume: Synced with phone volume (0% — muted; press Volume Up)'
+                        : 'Volume: Synced with phone volume (${ctrl.deviceVolumePercent}%)',
+                    key: const Key('synced_device_volume_text'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: ctrl.deviceVolumePercent == 0 &&
+                              ctrl.alarmOutputMode.playsAudio
+                          ? colorScheme.error
+                          : colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             ConstrainedBox(
