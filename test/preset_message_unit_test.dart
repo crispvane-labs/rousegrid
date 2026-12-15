@@ -24,6 +24,8 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   int cancelNativeCalls = 0;
   int clearLocalDataCalls = 0;
   bool simulateSchedulePermissionDenied = false;
+  bool simulatePendingNativeAlarmTrigger = false;
+  Future<void> Function()? nativeAlarmTriggerHandler;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
@@ -158,6 +160,19 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   Future<void> cancelNativeDailyAlarm() async {
     cancelNativeCalls++;
     eventTrace.add('cancelNative');
+  }
+
+  @override
+  Future<bool> consumePendingAlarmTrigger() async {
+    final wasPending = simulatePendingNativeAlarmTrigger;
+    simulatePendingNativeAlarmTrigger = false;
+    eventTrace.add('consumePending:$wasPending');
+    return wasPending;
+  }
+
+  @override
+  void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {
+    nativeAlarmTriggerHandler = handler;
   }
 }
 

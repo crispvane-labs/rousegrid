@@ -14,8 +14,15 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     required this.alarmController,
     DateTime Function()? nowProvider,
   }) : _nowProvider = nowProvider ?? DateTime.now {
-    presetController.addListener(_syncScheduleTimer);
+    presetController.bridge.setNativeAlarmTriggerHandler(
+      _handleNativeAlarmSignal,
+    );
+    presetController.addListener(_onPresetControllerChanged);
     _syncScheduleTimer();
+    if (presetController.isInitialized) {
+      _checkedInitialNativeTrigger = true;
+      unawaited(_consumeNativeLaunchTrigger());
+    }
   }
 
   final PresetMessageController presetController;
@@ -27,6 +34,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
   String? _lastAnnouncedCountdownLabel;
   Timer? _exactTriggerTimer;
   Timer? _countdownTicker;
+  bool _checkedInitialNativeTrigger = false;
   bool _isDisposed = false;
 
   DateTime? get nextScheduledTarget => _nextScheduledTarget;
@@ -39,10 +47,52 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     return 'Armed · ${DailyAlarmSchedule.formatTimeUntil(now: _nowProvider(), nextTrigger: _nextScheduledTarget!)}';
   }
 
+  void _onPresetControllerChanged() {
+    if (_isDisposed) return;
+    _syncScheduleTimer();
+    if (!_checkedInitialNativeTrigger && presetController.isInitialized) {
+      _checkedInitialNativeTrigger = true;
+      unawaited(_consumeNativeLaunchTrigger());
+    }
+  }
+
+  Future<void> _consumeNativeLaunchTrigger() async {
+    if (_isDisposed) return;
+    try {
+      final pending =
+          await presetController.bridge.consumePendingAlarmTrigger();
+      if (pending && !_isDisposed) {
+        await _handleNativeAlarmSignal();
+      }
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+  }
+
+  Future<void> _handleNativeAlarmSignal() async {
+    if (_isDisposed) return;
+    final now = _nowProvider();
+    final minuteKey =
+        '${now.year}-${now.month}-${now.day}-${now.hour}:${now.minute}';
+    if (_lastFiredTargetKey != minuteKey && !alarmController.isRinging) {
+      _lastFiredTargetKey = minuteKey;
+      unawaited(
+        alarmController.triggerAlarm(
+          presetMessage: presetController.savedMessage,
+          maxAlertMinutes: presetController.maxAlertMinutes,
+          outputMode: presetController.alarmOutputMode,
+          onBeforeStart: presetController.markPreviewInterruptedByAlarm,
+        ),
+      );
+    }
+    _syncScheduleTimer();
+  }
+
   /// Re-evaluates due alarms and resynchronizes timers after OS sleep/wake
   /// or timezone/wall-clock changes (`AppLifecycleState.resumed`).
   void handleAppResumed() {
     if (_isDisposed) return;
+    unawaited(_consumeNativeLaunchTrigger());
     checkAndFireIfDue();
     _syncScheduleTimer();
   }
@@ -152,7 +202,8 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    presetController.removeListener(_syncScheduleTimer);
+    presetController.bridge.setNativeAlarmTriggerHandler(null);
+    presetController.removeListener(_onPresetControllerChanged);
     _cancelTimers();
     super.dispose();
   }

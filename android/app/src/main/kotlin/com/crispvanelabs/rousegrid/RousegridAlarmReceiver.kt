@@ -7,16 +7,9 @@ import android.content.Intent
 class RousegridAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_DAILY_ALARM) return
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_ALARM_TRIGGERED, true)
-        }
-        try {
-            context.startActivity(launchIntent)
-        } catch (_: Exception) {
-        }
+        // Immediately schedule the next daily occurrence (Day 2+) before launching UI (`CRIT-04`).
+        RousegridAlarmScheduler.rescheduleStoredDailyAlarmIfEnabled(context)
+        RousegridAlarmScheduler.postFullScreenAlarmNotificationAndLaunch(context)
     }
 
     companion object {

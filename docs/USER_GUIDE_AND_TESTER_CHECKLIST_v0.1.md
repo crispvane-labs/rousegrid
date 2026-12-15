@@ -1,6 +1,6 @@
-# Rousegrid — User Guide & Structured Tester Checklist (`v0.1 Prototype`)
+# Rousegrid — User Guide & Structured Tester Checklist (`v0.6.3-rc1`)
 
-**Build Version:** `1.0.0+1` (`v0.6.0-prototype`)  
+**Build Version:** `1.0.0+1` (`v0.6.3-rc1`)  
 **Target Platform & OS Version:** `iOS 26/27` · `Android 16 (API 36)` · `macOS 26/27`  
 **Test Environment:** `Clean OS User Profile / Physical Device / Simulator`  
 **Baseline Verification Date:** `2026-12-15`
@@ -24,7 +24,7 @@
 5. **Core Workflow 4 — 3-Way Alarm Output Mode Toggle:**
    - Choose **Audible Only** (speaker only), **Audible + Vibration** (speaker + synchronized hardware vibration pulses), or **Vibration Only** (`0 dB` silent speaker with rhythmic vibration pulses and bold on-screen reminder text).
 6. **Core Workflow 5 — Standardized `Help` (`Tockslip`/`Sheafmark` Boolean Search) & `Settings` Menu Bar:**
-   - Top menu bar row presents **`Help`** and **`Settings`** sorted alphabetically (`Settings` -> `Switch Light/Dark modes`).
+   - Top menu bar row presents **`Help`** and **`Settings`** sorted alphabetically (`Settings` -> `Switch Light/Dark modes` and `Clear Cached Audio & Reset Local Data`).
    - **`Help`** presents **`Search Help`** fixed at the top (supporting `AND`, `OR`, `NOT`, `(...)`, `"exact phrase"`, `-exclude`, `vibrat*` prefix wildcards, and `section:` / `tag:` qualifiers), followed alphabetically by `Features and Usage guide`, `Insert Search Operator`, `Legal & Licenses`, `Privacy & Security`, `Report a Concern`, `Search Operator & Command Reference`, and `Third Party Notices & Consent` (plus `About` on mobile targets; `About Rousegrid` under the `Rousegrid` app menu on macOS).
 
 ---
@@ -33,9 +33,9 @@
 
 ### 1. Clean-Install & Sandbox Integrity
 - [ ] Installed and launched cleanly on a clean device profile / clean macOS user account with zero missing-cache crashes.
-- [ ] *(macOS)* Closing main window via red `X` reopens cleanly when clicking the `Rousegrid` Dock icon.
-- [ ] *(Android)* Configured for `targetSdk = 36`, R8 shrinking, and uncompressed `16 KB` ELF native library alignment.
-- [ ] *(iOS / macOS)* `PrivacyInfo.xcprivacy` signed and present with zero tracking domains or collected PII.
+- [ ] *(macOS)* Closing main window via red `X` reopens cleanly when clicking the `Rousegrid` Dock icon, and system menu displays `About Rousegrid` / `Hide Rousegrid` / `Quit Rousegrid`.
+- [ ] *(Android)* Configured for `targetSdk = 36`, R8 shrinking, uncompressed `16 KB` ELF native library alignment, `CATEGORY_ALARM` full-screen lock-screen launch (`showWhenLocked`/`turnScreenOn`), Day-2 repeat & `LOCKED_BOOT_COMPLETED` rescheduling, and Credential-Encrypted `AndroidKeyStore` secret isolation.
+- [ ] *(iOS / macOS)* `PrivacyInfo.xcprivacy` bundled in compiled `.app` resources (`plutil -lint`), Keychain secret isolation, and `< 30s` custom alarm notification sound (`Library/Sounds/rousegrid_alarm_loop.wav`) with foreground/tap handoff.
 
 ### 2. Visual Layout, Responsiveness & WCAG 2.2 AA Accessibility
 - [ ] Light Mode and Dark Mode (`Settings` -> `Switch Light/Dark modes`) render with `>= 4.5:1` text contrast.

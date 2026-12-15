@@ -70,6 +70,8 @@ abstract class VoicePlatformBridge {
     required bool playSound,
   });
   Future<void> cancelNativeDailyAlarm();
+  Future<bool> consumePendingAlarmTrigger() async => false;
+  void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
 
 /// Production bridge communicating with Swift (`iOS`/`macOS`) and Kotlin (`Android`)
@@ -81,6 +83,7 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
             channel ?? const MethodChannel('com.crispvanelabs.rousegrid/voice');
 
   final MethodChannel _channel;
+  Future<void> Function()? _nativeAlarmTriggerHandler;
 
   @override
   Future<String?> loadString(String key) async {
@@ -218,6 +221,29 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   @override
   Future<void> cancelNativeDailyAlarm() async {
     await _channel.invokeMethod<void>('cancelNativeDailyAlarm');
+  }
+
+  @override
+  Future<bool> consumePendingAlarmTrigger() async {
+    final triggered = await _channel.invokeMethod<bool>(
+      'consumePendingAlarmTrigger',
+    );
+    return triggered ?? false;
+  }
+
+  @override
+  void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {
+    _nativeAlarmTriggerHandler = handler;
+    if (handler == null) {
+      _channel.setMethodCallHandler(null);
+    } else {
+      _channel.setMethodCallHandler((MethodCall call) async {
+        if (call.method == 'onNativeAlarmTriggered') {
+          await _nativeAlarmTriggerHandler?.call();
+        }
+        return null;
+      });
+    }
   }
 }
 

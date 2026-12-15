@@ -28,13 +28,16 @@ import UserNotifications
   }
 }
 
-final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
+final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate, UNUserNotificationCenterDelegate {
   private var audioPlayer: AVAudioPlayer?
   private weak var activeUtterance: AVSpeechUtterance?
   private let speechSynthesizer = AVSpeechSynthesizer()
   private var pendingPlaybackCompletion: FlutterResult?
+  private weak var methodChannel: FlutterMethodChannel?
+  private var pendingNativeAlarmLaunch: Bool = false
   private var fallbackSecrets: [String: String] = [:]
   private static let keychainService = "com.crispvanelabs.rousegrid"
+  private static let alarmLoopSoundFilename = "rousegrid_alarm_loop.wav"
   private static let maxWavBytes = 10 * 1024 * 1024
   private static let cacheFilenamePattern = "^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$"
 
@@ -72,6 +75,8 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   func attach(to channel: FlutterMethodChannel) {
+    self.methodChannel = channel
+    UNUserNotificationCenter.current().delegate = self
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handle(call: call, result: result)
     }
@@ -260,6 +265,11 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       )
       result(nil)
 
+    case "consumePendingAlarmTrigger":
+      let wasPending = pendingNativeAlarmLaunch
+      pendingNativeAlarmLaunch = false
+      result(wasPending)
+
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -320,8 +330,15 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       let content = UNMutableNotificationContent()
       content.title = "Rousegrid Wake-Up Reminder"
       content.body = message
+      if #available(iOS 15.0, *) {
+        content.interruptionLevel = .timeSensitive
+      }
       if playSound {
-        content.sound = .default
+        if self.ensureNotificationAlarmLoopWav() {
+          content.sound = UNNotificationSound(named: UNNotificationSoundName(Self.alarmLoopSoundFilename))
+        } else {
+          content.sound = .default
+        }
       }
 
       var comps = DateComponents()
@@ -341,6 +358,128 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
           ])
         }
       }
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if notification.request.identifier == "rousegrid.daily_wakeup_alarm" {
+      pendingNativeAlarmLaunch = true
+      DispatchQueue.main.async { [weak self] in
+        self?.methodChannel?.invokeMethod("onNativeAlarmTriggered", arguments: nil)
+      }
+      completionHandler([.banner, .list])
+      return
+    }
+    completionHandler([.banner, .list, .sound])
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if response.notification.request.identifier == "rousegrid.daily_wakeup_alarm" {
+      pendingNativeAlarmLaunch = true
+      DispatchQueue.main.async { [weak self] in
+        self?.methodChannel?.invokeMethod("onNativeAlarmTriggered", arguments: nil)
+      }
+    }
+    completionHandler()
+  }
+
+  private func ensureNotificationAlarmLoopWav() -> Bool {
+    guard let libDir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else {
+      return false
+    }
+    let soundsDir = libDir.appendingPathComponent("Sounds", isDirectory: true)
+    try? FileManager.default.createDirectory(at: soundsDir, withIntermediateDirectories: true)
+    var soundUrl = soundsDir.appendingPathComponent(Self.alarmLoopSoundFilename)
+    if FileManager.default.fileExists(atPath: soundUrl.path) {
+      return true
+    }
+
+    let sampleRate = 24000
+    let toneASamples = Int(0.28 * Double(sampleRate))
+    let gapSamples = Int(0.12 * Double(sampleRate))
+    let toneBSamples = Int(0.36 * Double(sampleRate))
+    let pauseSamples = Int(0.64 * Double(sampleRate))
+    let cycleSamples = toneASamples + gapSamples + toneBSamples + pauseSamples
+    let repeatCycles = 16 // 22.4s (< 30s Apple UNNotificationSound limit)
+    let totalSamples = cycleSamples * repeatCycles
+    let dataBytesCount = totalSamples * 2
+
+    var wav = Data(count: 44 + dataBytesCount)
+    wav.withUnsafeMutableBytes { rawBuf in
+      guard let base = rawBuf.baseAddress else { return }
+      let bytes = base.assumingMemoryBound(to: UInt8.self)
+      bytes[0] = 0x52; bytes[1] = 0x49; bytes[2] = 0x46; bytes[3] = 0x46
+      var chunkSize = UInt32(36 + dataBytesCount).littleEndian
+      memcpy(bytes.advanced(by: 4), &chunkSize, 4)
+      bytes[8] = 0x57; bytes[9] = 0x41; bytes[10] = 0x56; bytes[11] = 0x45
+      bytes[12] = 0x66; bytes[13] = 0x6D; bytes[14] = 0x74; bytes[15] = 0x20
+      var subchunk1Size = UInt32(16).littleEndian
+      var audioFormat = UInt16(1).littleEndian
+      var numChannels = UInt16(1).littleEndian
+      var sr = UInt32(sampleRate).littleEndian
+      var byteRate = UInt32(sampleRate * 2).littleEndian
+      var blockAlign = UInt16(2).littleEndian
+      var bitsPerSample = UInt16(16).littleEndian
+      memcpy(bytes.advanced(by: 16), &subchunk1Size, 4)
+      memcpy(bytes.advanced(by: 20), &audioFormat, 2)
+      memcpy(bytes.advanced(by: 22), &numChannels, 2)
+      memcpy(bytes.advanced(by: 24), &sr, 4)
+      memcpy(bytes.advanced(by: 28), &byteRate, 4)
+      memcpy(bytes.advanced(by: 32), &blockAlign, 2)
+      memcpy(bytes.advanced(by: 34), &bitsPerSample, 2)
+      bytes[36] = 0x64; bytes[37] = 0x61; bytes[38] = 0x74; bytes[39] = 0x61
+      var subchunk2Size = UInt32(dataBytesCount).littleEndian
+      memcpy(bytes.advanced(by: 40), &subchunk2Size, 4)
+
+      let pcmPtr = base.advanced(by: 44).assumingMemoryBound(to: Int16.self)
+      var singleCycle = [Int16](repeating: 0, count: cycleSamples)
+
+      func fillBell(offset: Int, count: Int, freq: Double, decay: Double) {
+        let attack = Int(0.015 * Double(sampleRate))
+        let release = Int(0.025 * Double(sampleRate))
+        for i in 0..<count {
+          let t = Double(i) / Double(sampleRate)
+          var env = exp(-decay * t)
+          if i < attack {
+            env *= 0.5 * (1.0 - cos(.pi * Double(i) / Double(attack)))
+          } else if i > count - release {
+            env *= max(0.0, min(1.0, Double(count - i) / Double(release)))
+          }
+          let wave = 0.78 * sin(2.0 * .pi * freq * t) + 0.22 * sin(4.0 * .pi * freq * t)
+          let sample = Int32((wave * env * 0.68 * 32767.0).rounded())
+          singleCycle[offset + i] = Int16(clamping: sample).littleEndian
+        }
+      }
+
+      fillBell(offset: 0, count: toneASamples, freq: 587.33, decay: 4.8)
+      fillBell(offset: toneASamples + gapSamples, count: toneBSamples, freq: 880.00, decay: 4.2)
+
+      for c in 0..<repeatCycles {
+        let dst = pcmPtr.advanced(by: c * cycleSamples)
+        singleCycle.withUnsafeBufferPointer { src in
+          if let srcBase = src.baseAddress {
+            dst.update(from: srcBase, count: cycleSamples)
+          }
+        }
+      }
+    }
+
+    do {
+      try wav.write(to: soundUrl, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      var resourceValues = URLResourceValues()
+      resourceValues.isExcludedFromBackup = true
+      try? soundUrl.setResourceValues(resourceValues)
+      return true
+    } catch {
+      return false
     }
   }
 
@@ -421,6 +560,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   private func clearAllLocalData() {
+    pendingNativeAlarmLaunch = false
     stopAllOutput()
     UNUserNotificationCenter.current().removePendingNotificationRequests(
       withIdentifiers: ["rousegrid.daily_wakeup_alarm"]
@@ -437,7 +577,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     if let libDir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
       let soundsDir = libDir.appendingPathComponent("Sounds", isDirectory: true)
       if let entries = try? FileManager.default.contentsOfDirectory(at: soundsDir, includingPropertiesForKeys: nil) {
-        for url in entries where url.lastPathComponent.hasPrefix("kore_") && url.pathExtension == "wav" {
+        for url in entries where (url.lastPathComponent.hasPrefix("kore_") || url.lastPathComponent == Self.alarmLoopSoundFilename) && url.pathExtension == "wav" {
           try? FileManager.default.removeItem(at: url)
         }
       }

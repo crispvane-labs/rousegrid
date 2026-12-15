@@ -1,7 +1,5 @@
 package com.crispvanelabs.rousegrid
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -27,7 +25,6 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
-import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 import javax.crypto.Cipher
@@ -42,6 +39,9 @@ class MainActivity : FlutterActivity() {
     private var ttsReady: Boolean = false
     @Volatile
     private var activeUtteranceId: String? = null
+    @Volatile
+    private var pendingNativeAlarmLaunch: Boolean = false
+    private var voiceMethodChannel: MethodChannel? = null
     private var pendingUtterance: Triple<String, String, Boolean>? = null
     private var pendingPlaybackResult: MethodChannel.Result? = null
 
@@ -54,15 +54,38 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
         initTtsIfNeeded()
+        captureAlarmTriggerFromIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureAlarmTriggerFromIntent(intent)
+    }
+
+    private fun captureAlarmTriggerFromIntent(incoming: Intent?) {
+        if (incoming?.getBooleanExtra(RousegridAlarmReceiver.EXTRA_ALARM_TRIGGERED, false) == true) {
+            incoming.removeExtra(RousegridAlarmReceiver.EXTRA_ALARM_TRIGGERED)
+            pendingNativeAlarmLaunch = true
+            mainHandler.post {
+                voiceMethodChannel?.invokeMethod("onNativeAlarmTriggered", null)
+            }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
+        val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,
-        ).setMethodCallHandler { call, result ->
+        )
+        voiceMethodChannel = channel
+        channel.setMethodCallHandler { call, result ->
             handleCall(call, result)
         }
     }
@@ -393,12 +416,18 @@ class MainActivity : FlutterActivity() {
                     result.error("INVALID_ARGS", "Invalid hour or minute", null)
                     return
                 }
-                result.success(scheduleAndroidDailyAlarm(hour, minute))
+                result.success(RousegridAlarmScheduler.scheduleNextDailyAlarm(applicationContext, hour, minute))
             }
 
             "cancelNativeDailyAlarm" -> {
-                cancelAndroidDailyAlarm()
+                RousegridAlarmScheduler.cancelDailyAlarm(applicationContext)
                 result.success(null)
+            }
+
+            "consumePendingAlarmTrigger" -> {
+                val wasPending = pendingNativeAlarmLaunch
+                pendingNativeAlarmLaunch = false
+                result.success(wasPending)
             }
 
             else -> result.notImplemented()
@@ -500,62 +529,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun alarmPendingIntent(flags: Int): PendingIntent? {
-        val intent = Intent(applicationContext, RousegridAlarmReceiver::class.java).apply {
-            action = RousegridAlarmReceiver.ACTION_DAILY_ALARM
-        }
-        return PendingIntent.getBroadcast(
-            applicationContext,
-            DAILY_ALARM_REQ_CODE,
-            intent,
-            flags or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun scheduleAndroidDailyAlarm(hour: Int, minute: Int): Map<String, Boolean> {
-        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-            ?: return mapOf("osScheduled" to false, "permissionDenied" to false)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-            return mapOf("osScheduled" to false, "permissionDenied" to true)
-        }
-
-        val now = Calendar.getInstance()
-        val next = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            if (!after(now)) {
-                add(Calendar.DAY_OF_MONTH, 1)
-            }
-        }
-
-        val pi = alarmPendingIntent(PendingIntent.FLAG_UPDATE_CURRENT)
-            ?: return mapOf("osScheduled" to false, "permissionDenied" to false)
-        val showIntent = PendingIntent.getActivity(
-            applicationContext,
-            DAILY_ALARM_REQ_CODE,
-            Intent(applicationContext, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        return try {
-            val clockInfo = AlarmManager.AlarmClockInfo(next.timeInMillis, showIntent)
-            am.setAlarmClock(clockInfo, pi)
-            mapOf("osScheduled" to true, "permissionDenied" to false)
-        } catch (_: SecurityException) {
-            mapOf("osScheduled" to false, "permissionDenied" to true)
-        } catch (_: Exception) {
-            mapOf("osScheduled" to false, "permissionDenied" to false)
-        }
-    }
-
     private fun cancelAndroidDailyAlarm() {
-        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pi = alarmPendingIntent(PendingIntent.FLAG_NO_CREATE) ?: return
-        am.cancel(pi)
-        pi.cancel()
+        RousegridAlarmScheduler.cancelDailyAlarm(applicationContext)
     }
 
     private fun resolveVibrator(): Vibrator? {
@@ -595,6 +570,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopAllOutput() {
+        RousegridAlarmScheduler.dismissAlarmNotification(applicationContext)
         cancelVibration()
         pendingUtterance = null
         activeUtteranceId = null
@@ -627,7 +603,6 @@ class MainActivity : FlutterActivity() {
         private const val SECURE_PREFS_NAME = "rousegrid_credential_encrypted_prefs"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "rousegrid_secret_aes_v1"
-        private const val DAILY_ALARM_REQ_CODE = 8801
         private const val MAX_WAV_BYTES = 10 * 1024 * 1024
         private val CACHE_FILENAME_REGEX = Regex("^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$")
     }
