@@ -10,6 +10,7 @@ import 'package:rousegrid/src/voice/voice_bridge.dart';
 
 class FakeVoicePlatformBridge implements VoicePlatformBridge {
   final Map<String, String> storage = {};
+  final Map<String, String> secretStorage = {};
   final Map<String, Uint8List> cachedWavs = {};
 
   String? lastPlayedBundledAsset;
@@ -21,18 +22,46 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   int stopVibrationCalls = 0;
   int scheduleNativeCalls = 0;
   int cancelNativeCalls = 0;
+  int clearLocalDataCalls = 0;
   bool simulateSchedulePermissionDenied = false;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
   Future<void> Function()? onPlayHook;
+  void Function()? onStopHook;
 
   @override
   Future<String?> loadString(String key) async => storage[key];
 
   @override
   Future<void> saveString(String key, String value) async {
-    storage[key] = value;
+    if (value.isEmpty) {
+      storage.remove(key);
+    } else {
+      storage[key] = value;
+    }
+  }
+
+  @override
+  Future<String?> loadSecret(String key) async => secretStorage[key];
+
+  @override
+  Future<void> saveSecret(String key, String value) async {
+    storage.remove(key);
+    if (value.trim().isEmpty) {
+      secretStorage.remove(key);
+    } else {
+      secretStorage[key] = value.trim();
+    }
+  }
+
+  @override
+  Future<void> clearLocalData() async {
+    clearLocalDataCalls++;
+    storage.clear();
+    secretStorage.clear();
+    cachedWavs.clear();
+    eventTrace.add('clearLocalData');
   }
 
   @override
@@ -107,6 +136,7 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   Future<void> stopPlayback() async {
     stopCalls++;
     eventTrace.add('stopPlayback');
+    onStopHook?.call();
   }
 
   @override

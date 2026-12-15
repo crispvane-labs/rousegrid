@@ -151,7 +151,7 @@ class LanguageDetector {
   // Strictly Traditional-only characters (excluding shared codepoints like 醒)
   // to distinguish zh-TW from zh-CN.
   static final RegExp _traditionalChineseMarkers = RegExp(
-    r'[請後飲來嗎這們時間覺開關點雙體國語電聽說讀寫買賣東車馬鳥魚號無與為學應機醫藥溫剛]',
+    r'[請後飲來嗎這們時間覺開關點雙體國語電聽說讀寫買賣東車馬鳥魚號無與為學應機醫藥溫剛鬧鐘響記別頭腦迷萬氣熱現見長門問間關還讓給對從會過進運動種發經頭]',
   );
 
   static final RegExp _japaneseKana = RegExp(r'[\u3040-\u309F\u30A0-\u30FF]');
@@ -166,8 +166,37 @@ class LanguageDetector {
   static final RegExp _devanagariScript = RegExp(r'[\u0900-\u097F]');
   static final RegExp _cyrillicScript = RegExp(r'[\u0400-\u04FF]');
   static final RegExp _vietnameseDiacritics = RegExp(
-    r'[ăâđêôơưĂÂĐÊÔƠƯảẩẳẻểỉổởửỷạậặẹệịộợựỵắằẵặấầẫậếềễệốồỗộớờỡợứừữự]',
+    r'[ăâđêôơưĂÂĐÊÔƠƯảẩẳẻểỉỏổởủửỷãẫẵẽễĩõỗỡũữỹạậặẹệịọộợụựỵắằẵặấầẫậếềễệốồỗộớờỡợứừữựẢẺỈỎỦỶÃẼĨÕŨỸẠẸỊỌỤỴ]',
   );
+
+  static const Set<String> _englishStopwords = {
+    'do',
+    'not',
+    'dont',
+    'drink',
+    'coffee',
+    'first',
+    'thing',
+    'in',
+    'the',
+    'morning',
+    'after',
+    'waking',
+    'wake',
+    'up',
+    'water',
+    'before',
+    'please',
+    'your',
+    'and',
+    'take',
+    'glass',
+    'have',
+    'wait',
+    'minutes',
+    'alarm',
+    'remember',
+  };
 
   static const Set<String> _spanishWords = {
     'no',
@@ -283,15 +312,21 @@ class LanguageDetector {
       return vietnamese;
     }
 
-    // 6. Latin-script lexical & character cues.
-    final lower = trimmed.toLowerCase();
+    // 6. Latin-script lexical & character cues (normalize curly apostrophes first).
+    final lower = trimmed
+        .toLowerCase()
+        .replaceAll('’', "'")
+        .replaceAll('‘', "'");
     if (lower.contains('¿') || lower.contains('¡') || lower.contains('ñ')) {
       return spanish;
     }
     if (lower.contains('ß')) {
       return german;
     }
-    if (lower.contains('œ') || lower.contains("d'abord") || lower.contains("l'eau")) {
+    if (lower.contains('œ') ||
+        lower.contains("d'abord") ||
+        lower.contains("l'eau") ||
+        lower.contains("n'oublie")) {
       return french;
     }
 
@@ -300,12 +335,14 @@ class LanguageDetector {
         .where((w) => w.isNotEmpty)
         .toList();
 
+    int enScore = 0;
     int esScore = 0;
     int frScore = 0;
     int deScore = 0;
     int idScore = 0;
 
     for (final token in tokens) {
+      if (_englishStopwords.contains(token)) enScore++;
       if (_spanishWords.contains(token)) esScore++;
       if (_frenchWords.contains(token)) frScore++;
       if (_germanWords.contains(token)) deScore++;
@@ -316,13 +353,13 @@ class LanguageDetector {
     if (RegExp(r'[àâçèêëîïôùû]').hasMatch(lower)) frScore += 2;
     if (RegExp(r'[áéíóú]').hasMatch(lower)) esScore += 1;
 
-    final maxScore = [esScore, frScore, deScore, idScore]
+    final maxForeignScore = [esScore, frScore, deScore, idScore]
         .reduce((a, b) => a >= b ? a : b);
-    if (maxScore >= 2) {
-      if (idScore == maxScore) return indonesian;
-      if (deScore == maxScore) return german;
-      if (frScore == maxScore) return french;
-      if (esScore == maxScore) return spanish;
+    if (maxForeignScore >= 2 && maxForeignScore > enScore) {
+      if (idScore == maxForeignScore) return indonesian;
+      if (deScore == maxForeignScore) return german;
+      if (frScore == maxForeignScore) return french;
+      if (esScore == maxForeignScore) return spanish;
     }
 
     return english;

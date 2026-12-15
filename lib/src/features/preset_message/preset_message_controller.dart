@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -45,6 +47,9 @@ class PresetMessageController extends ChangeNotifier {
   bool _isInitialized = false;
   bool _isBusy = false;
   bool _isPlayingPreview = false;
+  int _previewTicket = 0;
+  Timer? _apiKeySaveDebounce;
+  final Set<String> _mutatedBeforeInit = <String>{};
   bool _cloudNeuralOptIn = false;
   String _userApiKey = '';
   String _themeModeName = 'system';
@@ -82,14 +87,26 @@ class PresetMessageController extends ChangeNotifier {
   String get effectiveApiKey {
     final local = _userApiKey.trim();
     if (local.isNotEmpty) return local;
-    return _envGeminiApiKey.trim();
+    return kDebugMode ? _envGeminiApiKey.trim() : '';
   }
 
   Future<void> initialize() async {
     try {
       final storedMsg = await _bridge.loadString(_savedMessageStorageKey);
       final storedConsent = await _bridge.loadString(_cloudConsentStorageKey);
-      final storedKey = await _bridge.loadString(_apiKeyStorageKey);
+      String? storedKey = await _bridge.loadSecret(_apiKeyStorageKey);
+      if (storedKey == null || storedKey.isEmpty) {
+        final legacyPlainKey = await _bridge.loadString(_apiKeyStorageKey);
+        if (legacyPlainKey != null && legacyPlainKey.isNotEmpty) {
+          storedKey = legacyPlainKey;
+          try {
+            await _bridge.saveSecret(_apiKeyStorageKey, legacyPlainKey);
+            await _bridge.saveString(_apiKeyStorageKey, '');
+          } catch (_) {
+            // Keep migrated value in memory even if headless storage is mocked.
+          }
+        }
+      }
       final storedTheme = await _bridge.loadString(_themeModeStorageKey);
       final storedLimit = await _bridge.loadString(_maxAlertMinutesStorageKey);
       final storedOutputMode = await _bridge.loadString(
@@ -97,41 +114,65 @@ class PresetMessageController extends ChangeNotifier {
       );
       final storedSchedule = await _bridge.loadString(_dailyScheduleStorageKey);
 
-      if (storedLimit != null) {
+      if (!_mutatedBeforeInit.contains('limit') && storedLimit != null) {
         final limitValidation = AlertTimeLimitModel.validateDigits(storedLimit);
         if (limitValidation.isValid && limitValidation.minutes != null) {
           _maxAlertMinutes = limitValidation.minutes!;
         }
       }
-      if (storedOutputMode != null) {
+      if (!_mutatedBeforeInit.contains('outputMode') &&
+          storedOutputMode != null) {
         _alarmOutputMode = AlarmOutputMode.fromStorage(storedOutputMode);
       }
-      if (storedSchedule != null) {
+      if (!_mutatedBeforeInit.contains('schedule') && storedSchedule != null) {
         _dailySchedule = DailyAlarmSchedule.fromStorageJson(storedSchedule);
       }
 
-      if (storedMsg != null &&
+      if (!_mutatedBeforeInit.contains('message') &&
+          storedMsg != null &&
           PresetMessageModel.validate(storedMsg).isValid) {
         _savedMessage = PresetMessageModel.normalize(storedMsg);
         _draftMessage = _savedMessage;
       }
-      _cloudNeuralOptIn = storedConsent == 'true';
-      if (storedKey != null) {
+      if (!_mutatedBeforeInit.contains('consent')) {
+        _cloudNeuralOptIn = storedConsent == 'true';
+      }
+      if (!_mutatedBeforeInit.contains('apiKey') && storedKey != null) {
         _userApiKey = storedKey;
       }
-      if (storedTheme == 'light' ||
-          storedTheme == 'dark' ||
-          storedTheme == 'system') {
+      if (!_mutatedBeforeInit.contains('theme') &&
+          (storedTheme == 'light' ||
+              storedTheme == 'dark' ||
+              storedTheme == 'system')) {
         _themeModeName = storedTheme!;
       }
       _detectedLanguage = LanguageDetector.detect(_draftMessage);
       await _refreshTierIndicator(_draftMessage, _detectedLanguage);
+      if (_dailySchedule.isEnabled) {
+        await _resyncArmedNativeScheduleIfEnabled();
+      }
     } catch (_) {
       // Keep safe defaults if native storage is unavailable during headless tests.
       _detectedLanguage = LanguageDetector.detect(_draftMessage);
     } finally {
       _isInitialized = true;
+      _mutatedBeforeInit.clear();
       notifyListeners();
+    }
+  }
+
+  Future<void> _resyncArmedNativeScheduleIfEnabled() async {
+    if (!_dailySchedule.isEnabled) return;
+    try {
+      final res = await _bridge.scheduleNativeDailyAlarm(
+        hour: _dailySchedule.hour,
+        minute: _dailySchedule.minute,
+        message: _savedMessage,
+        playSound: _alarmOutputMode.playsAudio,
+      );
+      _osSchedulePermissionDenied = res.permissionDenied;
+    } catch (_) {
+      // Non-fatal in headless test environments.
     }
   }
 
@@ -159,6 +200,7 @@ class PresetMessageController extends ChangeNotifier {
   }
 
   void updateDraftMessage(String value) {
+    if (!_isInitialized) _mutatedBeforeInit.add('message');
     _draftMessage = value;
     _detectedLanguage = LanguageDetector.detect(value);
     final check = PresetMessageModel.validate(value);
@@ -187,6 +229,7 @@ class PresetMessageController extends ChangeNotifier {
     int? minute,
     bool? isEnabled,
   }) async {
+    if (!_isInitialized) _mutatedBeforeInit.add('schedule');
     final nextHour = hour ?? _dailySchedule.hour;
     final nextMinute = minute ?? _dailySchedule.minute;
     final nextEnabled = isEnabled ?? _dailySchedule.isEnabled;
@@ -256,6 +299,7 @@ class PresetMessageController extends ChangeNotifier {
   }
 
   Future<void> setAlarmOutputMode(AlarmOutputMode mode) async {
+    if (!_isInitialized) _mutatedBeforeInit.add('outputMode');
     _alarmOutputMode = mode;
     _statusIsWarning = false;
     _statusBanner = 'Alarm output mode set to: ${mode.title}.';
@@ -265,9 +309,12 @@ class PresetMessageController extends ChangeNotifier {
     } catch (_) {
       // Non-fatal in headless test environments.
     }
+    await _resyncArmedNativeScheduleIfEnabled();
+    notifyListeners();
   }
 
   Future<bool> setMaxAlertMinutes(int minutes) async {
+    if (!_isInitialized) _mutatedBeforeInit.add('limit');
     final check = AlertTimeLimitModel.validateDigits('$minutes');
     if (!check.isValid || check.minutes == null) {
       _statusIsWarning = true;
@@ -302,6 +349,7 @@ class PresetMessageController extends ChangeNotifier {
     if (modeName != 'system' && modeName != 'light' && modeName != 'dark') {
       return;
     }
+    if (!_isInitialized) _mutatedBeforeInit.add('theme');
     _themeModeName = modeName;
     notifyListeners();
     try {
@@ -312,6 +360,7 @@ class PresetMessageController extends ChangeNotifier {
   }
 
   Future<void> setCloudNeuralOptIn(bool enabled) async {
+    if (!_isInitialized) _mutatedBeforeInit.add('consent');
     _cloudNeuralOptIn = enabled;
     notifyListeners();
     try {
@@ -325,13 +374,62 @@ class PresetMessageController extends ChangeNotifier {
   }
 
   Future<void> setUserApiKey(String key) async {
+    if (!_isInitialized) _mutatedBeforeInit.add('apiKey');
+    _apiKeySaveDebounce?.cancel();
+    _apiKeySaveDebounce = null;
     _userApiKey = key.trim();
     notifyListeners();
     try {
-      await _bridge.saveString(_apiKeyStorageKey, _userApiKey);
+      await _bridge.saveSecret(_apiKeyStorageKey, _userApiKey);
     } catch (_) {
       // Non-fatal in test environments.
     }
+  }
+
+  void updateUserApiKeyDebounced(String key) {
+    if (!_isInitialized) _mutatedBeforeInit.add('apiKey');
+    _userApiKey = key.trim();
+    notifyListeners();
+    _apiKeySaveDebounce?.cancel();
+    final snapshot = _userApiKey;
+    _apiKeySaveDebounce = Timer(const Duration(milliseconds: 300), () {
+      _bridge.saveSecret(_apiKeyStorageKey, snapshot).catchError((_) {});
+    });
+  }
+
+  /// Clears all cached audio files, Keychain/Keystore API keys, armed OS schedules,
+  /// and resets local settings to Rousegrid's zero-PII factory defaults (`PRIVACY.md`).
+  Future<void> clearCachedAudioAndResetLocalData() async {
+    _apiKeySaveDebounce?.cancel();
+    _apiKeySaveDebounce = null;
+    _previewTicket++;
+    _isPlayingPreview = false;
+    try {
+      await _bridge.stopPlayback();
+      await _bridge.stopVibration();
+      await _bridge.cancelNativeDailyAlarm();
+      await _bridge.clearLocalData();
+    } catch (_) {
+      // Best-effort cleanup in headless or mock environments.
+    }
+    _draftMessage = PresetMessageModel.defaultEnglishCoffeeMessage;
+    _savedMessage = PresetMessageModel.defaultEnglishCoffeeMessage;
+    _detectedLanguage = LanguageDetector.detect(
+      PresetMessageModel.defaultEnglishCoffeeMessage,
+    );
+    _activeTier = VoiceSynthesisTier.bundledKoreNeural;
+    _cloudNeuralOptIn = false;
+    _userApiKey = '';
+    _themeModeName = 'system';
+    _maxAlertMinutes = AlertTimeLimitModel.defaultMinutes;
+    _alarmOutputMode = AlarmOutputMode.audibleOnly;
+    _dailySchedule = const DailyAlarmSchedule();
+    _osSchedulePermissionDenied = false;
+    _validationError = null;
+    _statusIsWarning = false;
+    _statusBanner =
+        'Cleared cached neural audio, stored API key, and local alarm settings.';
+    notifyListeners();
   }
 
   /// Validates and saves the preset message locally (and pre-synthesizes a cached
@@ -359,6 +457,7 @@ class PresetMessageController extends ChangeNotifier {
       await _bridge.saveString(_savedMessageStorageKey, normalized);
       _savedMessage = normalized;
       _draftMessage = normalized;
+      await _resyncArmedNativeScheduleIfEnabled();
 
       final bundled = PresetMessageModel.bundledKoreAssetFor(normalized);
       if (bundled != null) {
@@ -437,6 +536,7 @@ class PresetMessageController extends ChangeNotifier {
     }
 
     _validationError = null;
+    final ticket = ++_previewTicket;
     _isBusy = true;
     _isPlayingPreview = true;
     _statusBanner = null;
@@ -453,11 +553,16 @@ class PresetMessageController extends ChangeNotifier {
       // Tier 1: Bundled 100% lifelike Kore female `.wav` preset.
       final bundledAsset = PresetMessageModel.bundledKoreAssetFor(normalized);
       if (bundledAsset != null) {
-        await _bridge.playBundledAsset(bundledAsset);
         _activeTier = VoiceSynthesisTier.bundledKoreNeural;
         final note =
             'Playing lifelike female voice (${language.englishName} · Kore) via speaker.';
         _statusBanner = note;
+        _isBusy = false;
+        notifyListeners();
+        await _bridge.playBundledAsset(bundledAsset, waitForCompletion: true);
+        if (ticket == _previewTicket) {
+          _isPlayingPreview = false;
+        }
         return VoicePlaybackOutcome(
           tier: _activeTier,
           language: language,
@@ -471,11 +576,16 @@ class PresetMessageController extends ChangeNotifier {
         language: language,
       );
       if (await _bridge.hasCachedWav(cacheFile)) {
-        await _bridge.playCachedWav(cacheFile);
         _activeTier = VoiceSynthesisTier.cachedKoreNeural;
         final note =
             'Playing cached lifelike female voice (${language.englishName} · Kore) offline via speaker.';
         _statusBanner = note;
+        _isBusy = false;
+        notifyListeners();
+        await _bridge.playCachedWav(cacheFile, waitForCompletion: true);
+        if (ticket == _previewTicket) {
+          _isPlayingPreview = false;
+        }
         return VoicePlaybackOutcome(
           tier: _activeTier,
           language: language,
@@ -492,11 +602,16 @@ class PresetMessageController extends ChangeNotifier {
             apiKey: effectiveApiKey,
           );
           await _bridge.writeCachedWav(cacheFile, wavBytes);
-          await _bridge.playCachedWav(cacheFile);
           _activeTier = VoiceSynthesisTier.cachedKoreNeural;
           final note =
               'Pre-synthesized & playing lifelike female voice (${language.englishName} · Kore) via speaker.';
           _statusBanner = note;
+          _isBusy = false;
+          notifyListeners();
+          await _bridge.playCachedWav(cacheFile, waitForCompletion: true);
+          if (ticket == _previewTicket) {
+            _isPlayingPreview = false;
+          }
           return VoicePlaybackOutcome(
             tier: _activeTier,
             language: language,
@@ -504,16 +619,22 @@ class PresetMessageController extends ChangeNotifier {
           );
         } catch (_) {
           // Graceful Airplane Mode / offline fallback to on-device native female TTS.
-          await _bridge.speakOnDeviceFemale(
-            text: normalized,
-            bcp47Tag: language.bcp47Tag,
-          );
           _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
           _statusIsWarning = true;
           final note =
               'Offline / Airplane Mode fallback — speaking in on-device native '
               '${language.englishName} female voice via speaker.';
           _statusBanner = note;
+          _isBusy = false;
+          notifyListeners();
+          await _bridge.speakOnDeviceFemale(
+            text: normalized,
+            bcp47Tag: language.bcp47Tag,
+            waitForCompletion: true,
+          );
+          if (ticket == _previewTicket) {
+            _isPlayingPreview = false;
+          }
           return VoicePlaybackOutcome(
             tier: _activeTier,
             language: language,
@@ -523,27 +644,37 @@ class PresetMessageController extends ChangeNotifier {
       }
 
       // Tier 4: 100% offline on-device native female voice matched to detected locale.
-      await _bridge.speakOnDeviceFemale(
-        text: normalized,
-        bcp47Tag: language.bcp47Tag,
-      );
       _activeTier = VoiceSynthesisTier.onDeviceFemaleNeural;
       final note =
           'Speaking in 100% offline native ${language.englishName} female voice via speaker.';
       _statusBanner = note;
+      _isBusy = false;
+      notifyListeners();
+      await _bridge.speakOnDeviceFemale(
+        text: normalized,
+        bcp47Tag: language.bcp47Tag,
+        waitForCompletion: true,
+      );
+      if (ticket == _previewTicket) {
+        _isPlayingPreview = false;
+      }
       return VoicePlaybackOutcome(
         tier: _activeTier,
         language: language,
         statusNote: note,
       );
     } on PlatformException catch (e) {
-      _isPlayingPreview = false;
+      if (ticket == _previewTicket) {
+        _isPlayingPreview = false;
+      }
       _statusIsWarning = true;
       _statusBanner =
           'Speaker output unavailable (${e.message ?? e.code}). Check audio permissions or speaker volume and retry.';
       return null;
     } catch (_) {
-      _isPlayingPreview = false;
+      if (ticket == _previewTicket) {
+        _isPlayingPreview = false;
+      }
       _statusIsWarning = true;
       _statusBanner =
           'Speaker preview could not start. Check device audio output and tap Preview again.';
@@ -559,6 +690,7 @@ class PresetMessageController extends ChangeNotifier {
   /// Clears the preview-playing UI flag silently when the full alarm takes over
   /// the hardware speaker channel.
   void markPreviewInterruptedByAlarm() {
+    _previewTicket++;
     if (_isPlayingPreview) {
       _isPlayingPreview = false;
       notifyListeners();
@@ -566,6 +698,7 @@ class PresetMessageController extends ChangeNotifier {
   }
 
   Future<void> stopVoicePreview() async {
+    _previewTicket++;
     try {
       await _bridge.stopPlayback();
     } catch (_) {
@@ -576,5 +709,12 @@ class PresetMessageController extends ChangeNotifier {
       _statusIsWarning = false;
       notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _apiKeySaveDebounce?.cancel();
+    _apiKeySaveDebounce = null;
+    super.dispose();
   }
 }

@@ -1,6 +1,7 @@
 import AVFoundation
 import Cocoa
 import FlutterMacOS
+import Security
 import UserNotifications
 
 class MainFlutterWindow: NSWindow {
@@ -29,6 +30,10 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   private weak var activeUtterance: AVSpeechUtterance?
   private let speechSynthesizer = AVSpeechSynthesizer()
   private var pendingPlaybackCompletion: FlutterResult?
+  private var fallbackSecrets: [String: String] = [:]
+  private static let keychainService = "com.crispvanelabs.rousegrid"
+  private static let maxWavBytes = 10 * 1024 * 1024
+  private static let cacheFilenamePattern = "^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$"
 
   private static let knownFemaleVoiceTokens: [String] = [
     "tingting", "meijia", "sinji", "shanshan", "karen", "zoe", "ava",
@@ -54,19 +59,44 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
 
     switch call.method {
     case "loadString":
-      guard let key = args["key"] as? String, !key.isEmpty else {
+      guard let key = args["key"] as? String, isAllowedStorageKey(key) else {
         result(nil)
         return
       }
       result(UserDefaults.standard.string(forKey: key))
 
     case "saveString":
-      guard let key = args["key"] as? String, !key.isEmpty,
+      guard let key = args["key"] as? String, isAllowedStorageKey(key),
             let value = args["value"] as? String else {
-        result(FlutterError(code: "INVALID_ARGS", message: "Missing key or value", details: nil))
+        result(FlutterError(code: "INVALID_ARGS", message: "Invalid or disallowed storage key", details: nil))
         return
       }
-      UserDefaults.standard.set(value, forKey: key)
+      if value.isEmpty {
+        UserDefaults.standard.removeObject(forKey: key)
+      } else {
+        UserDefaults.standard.set(value, forKey: key)
+      }
+      result(nil)
+
+    case "loadSecret":
+      guard let key = args["key"] as? String, isAllowedStorageKey(key) else {
+        result(nil)
+        return
+      }
+      result(readKeychainSecret(forKey: key))
+
+    case "saveSecret":
+      guard let key = args["key"] as? String, isAllowedStorageKey(key),
+            let value = args["value"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Invalid or disallowed secret key", details: nil))
+        return
+      }
+      writeKeychainSecret(value, forKey: key)
+      UserDefaults.standard.removeObject(forKey: key)
+      result(nil)
+
+    case "clearLocalData":
+      clearAllLocalData()
       result(nil)
 
     case "hasCachedWav":
@@ -80,20 +110,25 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     case "writeCachedWav":
       guard let filename = args["filename"] as? String,
             let typedData = args["bytes"] as? FlutterStandardTypedData,
-            let url = safeCacheUrl(for: filename) else {
+            typedData.data.count <= Self.maxWavBytes,
+            var url = safeCacheUrl(for: filename) else {
         result(FlutterError(code: "INVALID_ARGS", message: "Invalid WAV payload", details: nil))
         return
       }
       do {
         try typedData.data.write(to: url, options: [.atomic])
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? url.setResourceValues(resourceValues)
         result(url.path)
       } catch {
         result(FlutterError(code: "IO_ERROR", message: error.localizedDescription, details: nil))
       }
 
     case "playWavBytes":
-      guard let typedData = args["bytes"] as? FlutterStandardTypedData else {
-        result(FlutterError(code: "INVALID_ARGS", message: "Missing WAV bytes", details: nil))
+      guard let typedData = args["bytes"] as? FlutterStandardTypedData,
+            typedData.data.count <= Self.maxWavBytes else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing or oversized WAV bytes", details: nil))
         return
       }
       do {
@@ -293,9 +328,80 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     completePendingPlayback()
   }
 
+  private func isAllowedStorageKey(_ key: String) -> Bool {
+    return key.hasPrefix("rousegrid.") && key.count <= 128
+  }
+
+  private func readKeychainSecret(forKey key: String) -> String? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: Self.keychainService,
+      kSecAttrAccount as String: key,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecSuccess, let data = item as? Data {
+      return String(data: data, encoding: .utf8)
+    }
+    return fallbackSecrets[key]
+  }
+
+  private func writeKeychainSecret(_ secret: String, forKey key: String) {
+    let deleteQuery: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: Self.keychainService,
+      kSecAttrAccount as String: key,
+    ]
+    SecItemDelete(deleteQuery as CFDictionary)
+    fallbackSecrets.removeValue(forKey: key)
+    let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else {
+      return
+    }
+    let addQuery: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: Self.keychainService,
+      kSecAttrAccount as String: key,
+      kSecValueData as String: data,
+    ]
+    let status = SecItemAdd(addQuery as CFDictionary, nil)
+    if status != errSecSuccess {
+      fallbackSecrets[key] = trimmed
+    }
+  }
+
+  private func clearAllLocalData() {
+    stopAllOutput()
+    if Bundle.main.bundleIdentifier != nil {
+      UNUserNotificationCenter.current().removePendingNotificationRequests(
+        withIdentifiers: ["rousegrid.daily_wakeup_alarm"]
+      )
+    }
+    for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("rousegrid.") {
+      UserDefaults.standard.removeObject(forKey: key)
+    }
+    let deleteQuery: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: Self.keychainService,
+    ]
+    SecItemDelete(deleteQuery as CFDictionary)
+    fallbackSecrets.removeAll()
+    if let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+      let soundsDir = appSupport.appendingPathComponent("VoiceCache", isDirectory: true)
+      if let entries = try? FileManager.default.contentsOfDirectory(at: soundsDir, includingPropertiesForKeys: nil) {
+        for url in entries where url.lastPathComponent.hasPrefix("kore_") && url.pathExtension == "wav" {
+          try? FileManager.default.removeItem(at: url)
+        }
+      }
+    }
+  }
+
   private func safeCacheUrl(for filename: String) -> URL? {
     let clean = (filename as NSString).lastPathComponent
-    guard clean == filename, !clean.contains(".."), clean.hasSuffix(".wav") else {
+    guard clean == filename,
+          filename.range(of: Self.cacheFilenamePattern, options: .regularExpression) != nil else {
       return nil
     }
     guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {

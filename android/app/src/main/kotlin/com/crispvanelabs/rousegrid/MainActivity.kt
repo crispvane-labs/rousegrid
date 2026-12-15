@@ -14,18 +14,26 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.security.KeyStore
 import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -121,9 +129,13 @@ class MainActivity : FlutterActivity() {
         return applicationContext.createDeviceProtectedStorageContext() ?: applicationContext
     }
 
+    private fun isAllowedStorageKey(key: String?): Boolean {
+        return !key.isNullOrBlank() && key.startsWith("rousegrid.") && key.length <= 128
+    }
+
     private fun safeCacheFile(filename: String): File? {
         val baseName = File(filename).name
-        if (baseName != filename || filename.contains("..") || !filename.endsWith(".wav")) {
+        if (baseName != filename || !CACHE_FILENAME_REGEX.matches(filename)) {
             return null
         }
         val dir = File(deviceProtectedContext().filesDir, "voice_cache")
@@ -133,13 +145,105 @@ class MainActivity : FlutterActivity() {
         return File(dir, baseName)
     }
 
+    private fun getOrCreateAesSecretKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = ks.getEntry(KEYSTORE_ALIAS, null) as? KeyStore.SecretKeyEntry
+        if (existing != null) {
+            return existing.secretKey
+        }
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            KEYSTORE_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGen.init(spec)
+        return keyGen.generateKey()
+    }
+
+    private fun readKeystoreSecret(key: String): String? {
+        return try {
+            val prefs = applicationContext.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+            val blob = prefs.getString(key, null) ?: return null
+            val parts = blob.split(":", limit = 2)
+            if (parts.size != 2) return null
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesSecretKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeKeystoreSecret(key: String, value: String) {
+        val prefs = applicationContext.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+        deviceProtectedContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(key)
+            .apply()
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) {
+            prefs.edit().remove(key).apply()
+            return
+        }
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAesSecretKey())
+            val encrypted = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
+            val encoded = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) +
+                ":" +
+                Base64.encodeToString(encrypted, Base64.NO_WRAP)
+            prefs.edit().putString(key, encoded).apply()
+        } catch (_: Exception) {
+            prefs.edit().remove(key).apply()
+        }
+    }
+
+    private fun clearAllLocalData() {
+        stopAllOutput()
+        cancelAndroidDailyAlarm()
+        deviceProtectedContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+        applicationContext
+            .getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+        try {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (ks.containsAlias(KEYSTORE_ALIAS)) {
+                ks.deleteEntry(KEYSTORE_ALIAS)
+            }
+        } catch (_: Exception) {
+        }
+        val cacheDir = File(deviceProtectedContext().filesDir, "voice_cache")
+        cacheDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".wav")) {
+                file.delete()
+            }
+        }
+        val tempPlayback = File(deviceProtectedContext().cacheDir, "active_playback.wav")
+        if (tempPlayback.exists()) {
+            tempPlayback.delete()
+        }
+    }
+
     private fun handleCall(call: MethodCall, result: MethodChannel.Result) {
         val waitForCompletion = call.argument<Boolean>("waitForCompletion") ?: false
 
         when (call.method) {
             "loadString" -> {
                 val key = call.argument<String>("key")
-                if (key.isNullOrBlank()) {
+                if (!isAllowedStorageKey(key)) {
                     result.success(null)
                     return
                 }
@@ -150,12 +254,41 @@ class MainActivity : FlutterActivity() {
             "saveString" -> {
                 val key = call.argument<String>("key")
                 val value = call.argument<String>("value")
-                if (key.isNullOrBlank() || value == null) {
-                    result.error("INVALID_ARGS", "Missing key or value", null)
+                if (!isAllowedStorageKey(key) || value == null) {
+                    result.error("INVALID_ARGS", "Invalid or disallowed storage key", null)
                     return
                 }
                 val prefs = deviceProtectedContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                prefs.edit().putString(key, value).apply()
+                if (value.isEmpty()) {
+                    prefs.edit().remove(key).apply()
+                } else {
+                    prefs.edit().putString(key, value).apply()
+                }
+                result.success(null)
+            }
+
+            "loadSecret" -> {
+                val key = call.argument<String>("key")
+                if (!isAllowedStorageKey(key)) {
+                    result.success(null)
+                    return
+                }
+                result.success(readKeystoreSecret(key!!))
+            }
+
+            "saveSecret" -> {
+                val key = call.argument<String>("key")
+                val value = call.argument<String>("value")
+                if (!isAllowedStorageKey(key) || value == null) {
+                    result.error("INVALID_ARGS", "Invalid or disallowed secret key", null)
+                    return
+                }
+                writeKeystoreSecret(key!!, value)
+                result.success(null)
+            }
+
+            "clearLocalData" -> {
+                clearAllLocalData()
                 result.success(null)
             }
 
@@ -169,7 +302,7 @@ class MainActivity : FlutterActivity() {
                 val filename = call.argument<String>("filename") ?: ""
                 val bytes = call.argument<ByteArray>("bytes")
                 val file = safeCacheFile(filename)
-                if (file == null || bytes == null) {
+                if (file == null || bytes == null || bytes.size > MAX_WAV_BYTES) {
                     result.error("INVALID_ARGS", "Invalid WAV filename or bytes", null)
                     return
                 }
@@ -186,8 +319,8 @@ class MainActivity : FlutterActivity() {
 
             "playWavBytes" -> {
                 val bytes = call.argument<ByteArray>("bytes")
-                if (bytes == null) {
-                    result.error("INVALID_ARGS", "Missing WAV bytes", null)
+                if (bytes == null || bytes.size > MAX_WAV_BYTES) {
+                    result.error("INVALID_ARGS", "Missing or oversized WAV bytes", null)
                     return
                 }
                 try {
@@ -491,6 +624,11 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL_NAME = "com.crispvanelabs.rousegrid/voice"
         private const val PREFS_NAME = "rousegrid_local_prefs"
+        private const val SECURE_PREFS_NAME = "rousegrid_credential_encrypted_prefs"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEYSTORE_ALIAS = "rousegrid_secret_aes_v1"
         private const val DAILY_ALARM_REQ_CODE = 8801
+        private const val MAX_WAV_BYTES = 10 * 1024 * 1024
+        private val CACHE_FILENAME_REGEX = Regex("^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$")
     }
 }

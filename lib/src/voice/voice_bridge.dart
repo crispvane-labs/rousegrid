@@ -38,6 +38,9 @@ class NativeAlarmScheduleResult {
 abstract class VoicePlatformBridge {
   Future<String?> loadString(String key);
   Future<void> saveString(String key, String value);
+  Future<String?> loadSecret(String key) => loadString(key);
+  Future<void> saveSecret(String key, String value) => saveString(key, value);
+  Future<void> clearLocalData() async {}
   Future<bool> hasCachedWav(String filename);
   Future<String> writeCachedWav(String filename, Uint8List wavBytes);
   Future<void> playBundledAsset(
@@ -90,6 +93,24 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
       'key': key,
       'value': value,
     });
+  }
+
+  @override
+  Future<String?> loadSecret(String key) async {
+    return _channel.invokeMethod<String>('loadSecret', {'key': key});
+  }
+
+  @override
+  Future<void> saveSecret(String key, String value) async {
+    await _channel.invokeMethod<void>('saveSecret', {
+      'key': key,
+      'value': value,
+    });
+  }
+
+  @override
+  Future<void> clearLocalData() async {
+    await _channel.invokeMethod<void>('clearLocalData');
   }
 
   @override
@@ -210,12 +231,18 @@ abstract class NeuralVoiceSynthesizer {
   });
 }
 
+class _TerminalHttpAuthException extends HttpException {
+  _TerminalHttpAuthException(super.message);
+}
+
 class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
   const GeminiKoreNeuralSynthesizer({
-    this.timeout = const Duration(seconds: 12),
+    this.timeout = const Duration(seconds: 10),
+    this.maxResponseBytes = 8 * 1024 * 1024,
   });
 
   final Duration timeout;
+  final int maxResponseBytes;
 
   static const List<String> _freeTierModels = [
     'gemini-3.8-flash-lite-tts',
@@ -234,16 +261,26 @@ class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
       throw const SocketException('Missing API key for neural pre-synthesis.');
     }
 
+    final deadline = DateTime.now().add(timeout);
     Object? lastError;
     for (final model in _freeTierModels) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) {
+        lastError ??= TimeoutException('Neural TTS synthesis exceeded budget.');
+        break;
+      }
       try {
         final pcmOrWav = await _requestSingleModel(
           model: model,
           text: text,
           bcp47Tag: bcp47Tag,
           apiKey: trimmedKey,
+          requestTimeout: remaining,
         );
         return ensureRiffWav(pcmOrWav, sampleRateHz: 24000);
+      } on _TerminalHttpAuthException catch (authError) {
+        // Do not retry alternate models on HTTP 400/401/403 bad API key/payload.
+        throw SocketException('Neural TTS rejected request: $authError');
       } catch (error) {
         lastError = error;
       }
@@ -256,14 +293,15 @@ class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
     required String text,
     required String bcp47Tag,
     required String apiKey,
+    required Duration requestTimeout,
   }) async {
-    final client = HttpClient()..connectionTimeout = timeout;
+    final client = HttpClient()..connectionTimeout = requestTimeout;
     try {
       final uri = Uri.https(
         'generativelanguage.googleapis.com',
         '/v1beta/models/$model:generateContent',
       );
-      final request = await client.postUrl(uri).timeout(timeout);
+      final request = await client.postUrl(uri).timeout(requestTimeout);
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
       request.headers.set('x-goog-api-key', apiKey);
 
@@ -289,12 +327,28 @@ class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
       });
       request.add(utf8.encode(payload));
 
-      final response = await request.close().timeout(timeout);
-      final body =
-          await response.transform(utf8.decoder).join().timeout(timeout);
+      final response = await request.close().timeout(requestTimeout);
+      if (response.statusCode == 400 ||
+          response.statusCode == 401 ||
+          response.statusCode == 403) {
+        await response.drain<void>().timeout(requestTimeout);
+        throw _TerminalHttpAuthException(
+          'HTTP ${response.statusCode} from $model',
+        );
+      }
       if (response.statusCode != 200) {
+        await response.drain<void>().timeout(requestTimeout);
         throw HttpException('HTTP ${response.statusCode} from $model');
       }
+
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(requestTimeout)) {
+        if (builder.length + chunk.length > maxResponseBytes) {
+          throw const FormatException('Neural TTS response exceeded 8 MB cap.');
+        }
+        builder.add(chunk);
+      }
+      final body = utf8.decode(builder.takeBytes());
 
       final decoded = jsonDecode(body) as Map<String, dynamic>;
       final candidates = decoded['candidates'] as List<dynamic>?;
@@ -320,19 +374,38 @@ class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
   }
 
   /// Wraps raw 16-bit little-endian mono PCM in a standard 44-byte RIFF WAV header
-  /// if [audioBytes] does not already begin with `RIFF`.
+  /// if [audioBytes] is not already a valid `RIFF....WAVE` container.
   static Uint8List ensureRiffWav(
     Uint8List audioBytes, {
     int sampleRateHz = 24000,
     int channels = 1,
     int bitsPerSample = 16,
   }) {
-    if (audioBytes.length >= 12 &&
+    if (audioBytes.isEmpty) {
+      throw const FormatException('Audio payload is empty.');
+    }
+    final startsWithRiff = audioBytes.length >= 4 &&
         audioBytes[0] == 0x52 && // R
         audioBytes[1] == 0x49 && // I
         audioBytes[2] == 0x46 && // F
-        audioBytes[3] == 0x46) {
+        audioBytes[3] == 0x46; // F
+    if (startsWithRiff) {
+      final hasWaveSignature = audioBytes.length >= 44 &&
+          audioBytes[8] == 0x57 && // W
+          audioBytes[9] == 0x41 && // A
+          audioBytes[10] == 0x56 && // V
+          audioBytes[11] == 0x45; // E
+      if (!hasWaveSignature) {
+        throw const FormatException(
+          'RIFF container is not a valid WAVE audio payload.',
+        );
+      }
       return audioBytes;
+    }
+    if (bitsPerSample == 16 && audioBytes.length.isOdd) {
+      throw const FormatException(
+        'Raw 16-bit PCM payload must have even byte length.',
+      );
     }
 
     final byteRate = sampleRateHz * channels * (bitsPerSample ~/ 8);

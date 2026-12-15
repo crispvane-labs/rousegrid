@@ -40,6 +40,7 @@ class RousegridApp extends StatelessWidget {
           themeMode: _resolveThemeMode(controller.themeModeName),
           theme: ThemeData(
             useMaterial3: true,
+            materialTapTargetSize: MaterialTapTargetSize.padded,
             colorScheme: ColorScheme.fromSeed(
               seedColor: const Color(0xFF0F5E59),
               brightness: Brightness.light,
@@ -47,6 +48,7 @@ class RousegridApp extends StatelessWidget {
           ),
           darkTheme: ThemeData(
             useMaterial3: true,
+            materialTapTargetSize: MaterialTapTargetSize.padded,
             colorScheme: ColorScheme.fromSeed(
               seedColor: const Color(0xFF39B5AC),
               brightness: Brightness.dark,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rousegrid/main.dart';
@@ -38,10 +40,22 @@ void main() {
         findsOneWidget,
       );
 
-      // 3. Preview Mandarin female voice -> routes to speaker and shows Stop Preview.
+      // 3. Preview Mandarin female voice -> routes to speaker, shows Stop Preview while active,
+      // stops cleanly on manual tap, and also auto-clears Stop Preview on natural completion.
+      Completer<void>? activePreview;
+      bridge.onPlayHook = () {
+        activePreview = Completer<void>();
+        return activePreview!.future;
+      };
+      bridge.onStopHook = () {
+        if (activePreview != null && !activePreview!.isCompleted) {
+          activePreview!.complete();
+        }
+      };
+
       await tester.ensureVisible(previewFinder);
       await tester.tap(previewFinder);
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       final stopFinder = find.byKey(const Key('stop_preview_button'));
       expect(stopFinder, findsOneWidget);
@@ -54,6 +68,17 @@ void main() {
       await tester.tap(stopFinder);
       await tester.pumpAndSettle();
       expect(stopFinder, findsNothing);
+
+      // Verify natural completion auto-hides Stop Preview (`MED-01`).
+      await tester.ensureVisible(previewFinder);
+      await tester.tap(previewFinder);
+      await tester.pump();
+      expect(stopFinder, findsOneWidget);
+      activePreview!.complete();
+      await tester.pumpAndSettle();
+      expect(stopFinder, findsNothing);
+      bridge.onPlayHook = null;
+      bridge.onStopHook = null;
 
       // 4. Clear text & try saving empty input -> validation error shown.
       final clearChip = find.byKey(const Key('preset_chip_clear'));

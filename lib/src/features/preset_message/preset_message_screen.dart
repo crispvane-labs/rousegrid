@@ -6,6 +6,7 @@ import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alarm_schedule_coordinator.dart';
 import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
+import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
 import '../help/help_center_dialog.dart';
 import '../help/help_topics_repository.dart';
@@ -28,17 +29,22 @@ class PresetMessageScreen extends StatefulWidget {
   State<PresetMessageScreen> createState() => _PresetMessageScreenState();
 }
 
-class _PresetMessageScreenState extends State<PresetMessageScreen> {
+class _PresetMessageScreenState extends State<PresetMessageScreen>
+    with WidgetsBindingObserver {
   late final TextEditingController _messageTextController;
   late final TextEditingController _apiKeyTextController;
+  late final FocusNode _stopAlarmFocusNode;
   late final AlarmSequencerController _alarmController;
   late final bool _ownsAlarmController;
   late final AlarmScheduleCoordinator _scheduleCoordinator;
   late final bool _ownsScheduleCoordinator;
+  bool _wasAlarmRinging = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _stopAlarmFocusNode = FocusNode(debugLabel: 'stop_alarm_button');
     _messageTextController = TextEditingController(
       text: widget.controller.draftMessage,
     );
@@ -64,12 +70,29 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
       );
       _ownsScheduleCoordinator = true;
     }
+    _wasAlarmRinging = _alarmController.isRinging;
     widget.controller.addListener(_syncFromController);
     _alarmController.addListener(_onAlarmStateChanged);
     _scheduleCoordinator.addListener(_onAlarmStateChanged);
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _scheduleCoordinator.handleAppResumed();
+    }
+  }
+
   void _onAlarmStateChanged() {
+    final nowRinging = _alarmController.isRinging;
+    if (!_wasAlarmRinging && nowRinging) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _alarmController.isRinging) {
+          _stopAlarmFocusNode.requestFocus();
+        }
+      });
+    }
+    _wasAlarmRinging = nowRinging;
     if (mounted) {
       setState(() {});
     }
@@ -94,6 +117,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_syncFromController);
     _alarmController.removeListener(_onAlarmStateChanged);
     _scheduleCoordinator.removeListener(_onAlarmStateChanged);
@@ -103,9 +127,48 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
     if (_ownsAlarmController) {
       _alarmController.dispose();
     }
+    _stopAlarmFocusNode.dispose();
     _messageTextController.dispose();
     _apiKeyTextController.dispose();
     super.dispose();
+  }
+
+  Future<void> _confirmAndClearLocalData() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          key: const Key('confirm_clear_local_data_dialog'),
+          title: const Text('Clear Cached Audio & Reset Local Data?'),
+          content: const Text(
+            'This deletes any cached neural voice WAV files, removes any stored '
+            'API key from your device Keychain/Keystore, cancels armed daily '
+            'alarms, and restores Rousegrid’s default reminder settings.',
+          ),
+          actions: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: TextButton(
+                key: const Key('cancel_clear_local_data_button'),
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: FilledButton(
+                key: const Key('confirm_clear_local_data_button'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Clear & Reset'),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed == true && mounted) {
+      await widget.controller.clearCachedAudioAndResetLocalData();
+    }
   }
 
   IconData _themeIcon(String mode) {
@@ -146,33 +209,32 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
     final ctrl = widget.controller;
 
     if (alarm.isRinging) {
-      return Semantics(
-        liveRegion: true,
-        container: true,
-        label: 'Wake-up alarm ringing. '
-            '${alarm.phase.statusLabel(spokenLoopCount: alarm.spokenLoopCount, outputMode: alarm.activeOutputMode)}',
-        child: Card(
-          key: const Key('active_alarm_ringing_card'),
-          elevation: 2,
-          color: colorScheme.errorContainer,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: colorScheme.error, width: 2),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.alarm_on,
-                      size: 28,
-                      color: colorScheme.onErrorContainer,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
+      return Card(
+        key: const Key('active_alarm_ringing_card'),
+        elevation: 2,
+        color: colorScheme.errorContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colorScheme.error, width: 2),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.alarm_on,
+                    size: 28,
+                    color: colorScheme.onErrorContainer,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      container: true,
+                      header: true,
                       child: Text(
                         alarm.phase.statusLabel(
                           spokenLoopCount: alarm.spokenLoopCount,
@@ -185,72 +247,77 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                         ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Directionality(
-                  textDirection: alarm.activeAlarmLanguage.isRtl
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(12),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Directionality(
+                textDirection: alarm.activeAlarmLanguage.isRtl
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    alarm.activeAlarmMessage,
+                    key: const Key('active_alarm_spoken_message_text'),
+                    textDirection: alarm.activeAlarmLanguage.isRtl
+                        ? TextDirection.rtl
+                        : TextDirection.ltr,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    child: Text(
-                      alarm.activeAlarmMessage,
-                      key: const Key('active_alarm_spoken_message_text'),
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                alarm.activeOutputMode.playsAudio
+                    ? 'Mode: ${alarm.activeOutputMode.title} · '
+                        'Voice: ${alarm.activeAlarmLanguage.badgeLabel}'
+                    : 'Mode: Vibration Only (0 dB Silent Speaker) · '
+                        'Vibration pulses: ${alarm.vibrationPulseCount}',
+                key: const Key('active_alarm_output_mode_text'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onErrorContainer,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Auto-stop time limit: '
+                '${AlertTimeLimitModel.summaryLabel(alarm.activeMaxAlertMinutes)} · '
+                '${AlertTimeLimitModel.formatCountdown(alarm.remainingSeconds)} remaining',
+                key: const Key('alarm_countdown_text'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.onErrorContainer,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
+                child: FilledButton.icon(
+                  key: const Key('stop_alarm_button'),
+                  focusNode: _stopAlarmFocusNode,
+                  autofocus: true,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                    textStyle: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
+                  onPressed: () {
+                    alarm.stopAlarm();
+                  },
+                  icon: const Icon(Icons.stop_circle, size: 28),
+                  label: const Text('STOP ALARM'),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  alarm.activeOutputMode.playsAudio
-                      ? 'Mode: ${alarm.activeOutputMode.title} · '
-                          'Voice: ${alarm.activeAlarmLanguage.badgeLabel}'
-                      : 'Mode: Vibration Only (0 dB Silent Speaker) · '
-                          'Vibration pulses: ${alarm.vibrationPulseCount}',
-                  key: const Key('active_alarm_output_mode_text'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onErrorContainer,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Auto-stop time limit: '
-                  '${AlertTimeLimitModel.summaryLabel(alarm.activeMaxAlertMinutes)} · '
-                  '${AlertTimeLimitModel.formatCountdown(alarm.remainingSeconds)} remaining',
-                  key: const Key('alarm_countdown_text'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colorScheme.onErrorContainer,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 64,
-                  child: FilledButton.icon(
-                    key: const Key('stop_alarm_button'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colorScheme.error,
-                      foregroundColor: colorScheme.onError,
-                      textStyle: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    onPressed: () {
-                      alarm.stopAlarm();
-                    },
-                    icon: const Icon(Icons.stop_circle, size: 28),
-                    label: const Text('STOP ALARM'),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -274,10 +341,13 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                 Icon(Icons.notifications_active, color: colorScheme.primary),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    'Wake-Up Alarm Audio Loop',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Wake-Up Alarm Audio Loop',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -293,8 +363,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            SizedBox(
-              height: 56,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
               child: FilledButton.icon(
                 key: const Key('trigger_alarm_button'),
                 onPressed: ctrl.isBusy
@@ -361,113 +431,123 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
         centerTitle: false,
         actions: [
           // Alphabetized menu bar row: Help, Settings (Master Blueprint Section 2.5)
-          Semantics(
-            button: true,
-            label: 'Help menu',
-            child: PopupMenuButton<String>(
-              key: const Key('menu_bar_help_button'),
-              tooltip: 'Help',
-              constraints: const BoxConstraints(minWidth: 260),
-              onSelected: (selectedId) {
-                if (selectedId == '__search_help__') {
-                  showRousegridHelpDialog(context: context);
-                } else if (selectedId == 'insert_search_operator') {
-                  showRousegridHelpDialog(
-                    context: context,
-                    initialTopicId: selectedId,
-                    showOperatorChipsExpanded: true,
-                  );
-                } else {
-                  showRousegridHelpDialog(
-                    context: context,
-                    initialTopicId: selectedId,
-                  );
-                }
-              },
-              itemBuilder: (menuContext) {
-                final topics = HelpTopicsRepository.entriesForPlatform(
-                  theme.platform,
+          PopupMenuButton<String>(
+            key: const Key('menu_bar_help_button'),
+            tooltip: 'Help',
+            constraints: const BoxConstraints(minWidth: 260),
+            onSelected: (selectedId) {
+              if (selectedId == '__search_help__') {
+                showRousegridHelpDialog(context: context);
+              } else if (selectedId == 'insert_search_operator') {
+                showRousegridHelpDialog(
+                  context: context,
+                  initialTopicId: selectedId,
+                  showOperatorChipsExpanded: true,
                 );
-                return <PopupMenuEntry<String>>[
-                  const PopupMenuItem<String>(
-                    key: Key('help_menu_item_search_help'),
-                    value: '__search_help__',
-                    child: Row(
-                      children: [
-                        Icon(Icons.search, size: 18),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Search Help',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
+              } else {
+                showRousegridHelpDialog(
+                  context: context,
+                  initialTopicId: selectedId,
+                );
+              }
+            },
+            itemBuilder: (menuContext) {
+              final topics = HelpTopicsRepository.entriesForPlatform(
+                theme.platform,
+              );
+              return <PopupMenuEntry<String>>[
+                const PopupMenuItem<String>(
+                  key: Key('help_menu_item_search_help'),
+                  value: '__search_help__',
+                  child: Row(
+                    children: [
+                      Icon(Icons.search, size: 18),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Search Help',
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuDivider(),
-                  for (final topic in topics)
-                    PopupMenuItem<String>(
-                      key: Key('help_menu_item_${topic.id}'),
-                      value: topic.id,
-                      child: Text(topic.title),
-                    ),
-                ];
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    child: Text(
-                      'Help',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
                       ),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(),
+                for (final topic in topics)
+                  PopupMenuItem<String>(
+                    key: Key('help_menu_item_${topic.id}'),
+                    value: topic.id,
+                    child: Text(topic.title),
+                  ),
+              ];
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: Text(
+                    'Help',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          Semantics(
-            button: true,
-            label: 'Settings menu',
-            child: PopupMenuButton<String>(
-              key: const Key('menu_bar_settings_button'),
-              tooltip: _themeTooltip(ctrl.themeModeName),
-              onSelected: (value) {
-                if (value == 'switch_light_dark') {
-                  ctrl.setThemeModeName(_nextThemeMode(ctrl.themeModeName));
-                }
-              },
-              itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
-                PopupMenuItem<String>(
-                  key: const Key('theme_mode_toggle_button'),
-                  value: 'switch_light_dark',
+          PopupMenuButton<String>(
+            key: const Key('menu_bar_settings_button'),
+            tooltip: _themeTooltip(ctrl.themeModeName),
+            onSelected: (value) {
+              if (value == 'switch_light_dark') {
+                ctrl.setThemeModeName(_nextThemeMode(ctrl.themeModeName));
+              } else if (value == 'clear_local_data') {
+                _confirmAndClearLocalData();
+              }
+            },
+            itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                key: const Key('theme_mode_toggle_button'),
+                value: 'switch_light_dark',
+                child: Row(
+                  children: [
+                    Icon(_themeIcon(ctrl.themeModeName), size: 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Switch Light/Dark modes (${ctrl.themeModeName})',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!alarm.isRinging) ...[
+                const PopupMenuDivider(),
+                const PopupMenuItem<String>(
+                  key: Key('clear_local_data_menu_item'),
+                  value: 'clear_local_data',
                   child: Row(
                     children: [
-                      Icon(_themeIcon(ctrl.themeModeName), size: 18),
-                      const SizedBox(width: 10),
+                      Icon(Icons.delete_sweep_outlined, size: 18),
+                      SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          'Switch Light/Dark modes (${ctrl.themeModeName})',
-                        ),
+                        child: Text('Clear Cached Audio & Reset Local Data'),
                       ),
                     ],
                   ),
                 ),
               ],
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    child: Text(
-                      'Settings',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+            ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: Text(
+                    'Settings',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -488,10 +568,13 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (!alarm.isRinging) ...[
-                    Text(
-                      'Wake-Up Spoken Action Reminder',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Wake-Up Spoken Action Reminder',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -535,12 +618,15 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      'Daily Wake-Up Alarm',
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        'Daily Wake-Up Alarm',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
                                     ),
                                     Text(
                                       ctrl.dailySchedule.combinedTimeLabel,
@@ -556,11 +642,12 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                                 ),
                               ),
                               Semantics(
-                                toggled: ctrl.dailySchedule.isEnabled,
                                 label: 'Enable daily wake-up alarm',
-                                child: SizedBox(
-                                  width: 56,
-                                  height: 48,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 56,
+                                    minHeight: 48,
+                                  ),
                                   child: Switch(
                                     key: const Key('daily_alarm_enable_switch'),
                                     value: ctrl.dailySchedule.isEnabled,
@@ -608,8 +695,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                             spacing: 10,
                             runSpacing: 8,
                             children: [
-                              SizedBox(
-                                height: 48,
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
                                 child: OutlinedButton.icon(
                                   key: const Key('pick_wake_up_time_button'),
                                   onPressed: alarm.isRinging
@@ -634,8 +723,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                                   label: const Text('Set Wake-Up Time'),
                                 ),
                               ),
-                              SizedBox(
-                                height: 48,
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
                                 child: FilledButton.tonalIcon(
                                   key: const Key('quick_arm_next_minute_button'),
                                   onPressed: alarm.isRinging
@@ -683,12 +774,17 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                               ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(
-                                  'Max Alert Time Limit: '
-                                  '${AlertTimeLimitModel.summaryLabel(ctrl.maxAlertMinutes)}',
-                                  key: const Key('configured_time_limit_label'),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    'Max Alert Time Limit: '
+                                    '${AlertTimeLimitModel.summaryLabel(ctrl.maxAlertMinutes)}',
+                                    key: const Key(
+                                      'configured_time_limit_label',
+                                    ),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -703,8 +799,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          SizedBox(
-                            height: 48,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
                             child: OutlinedButton.icon(
                               key: const Key('open_number_pad_button'),
                               onPressed: alarm.isRinging
@@ -753,12 +849,17 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                               ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(
-                                  'Alarm Output Mode: '
-                                  '${ctrl.alarmOutputMode.title}',
-                                  key: const Key('configured_output_mode_label'),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    'Alarm Output Mode: '
+                                    '${ctrl.alarmOutputMode.title}',
+                                    key: const Key(
+                                      'configured_output_mode_label',
+                                    ),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -777,9 +878,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                               padding: const EdgeInsets.only(bottom: 6),
                               child: Semantics(
                                 button: true,
+                                inMutuallyExclusiveGroup: true,
                                 selected: ctrl.alarmOutputMode == mode,
-                                label:
-                                    '${mode.title}. ${mode.description}',
+                                label: '${mode.title}. ${mode.description}',
+                                excludeSemantics: true,
                                 child: InkWell(
                                   key: Key('output_mode_${mode.storageValue}'),
                                   borderRadius: BorderRadius.circular(10),
@@ -805,7 +907,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                                         border: Border.all(
                                           color: ctrl.alarmOutputMode == mode
                                               ? colorScheme.primary
-                                              : colorScheme.outlineVariant,
+                                              : colorScheme.outline,
                                           width: ctrl.alarmOutputMode == mode
                                               ? 1.8
                                               : 1.0,
@@ -868,82 +970,71 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                     spacing: 10,
                     runSpacing: 8,
                     children: [
-                      Semantics(
-                        button: true,
-                        label: 'Load English morning coffee reminder example',
-                        child: ActionChip(
-                          key: const Key('preset_chip_english'),
-                          avatar: const Icon(Icons.record_voice_over, size: 18),
-                          label: const Text('English Coffee Reminder'),
-                          onPressed: alarm.isRinging
-                              ? null
-                              : () {
-                                  ctrl.applyExamplePreset(
-                                    PresetMessageModel
-                                        .defaultEnglishCoffeeMessage,
-                                  );
-                                },
-                        ),
+                      ActionChip(
+                        key: const Key('preset_chip_english'),
+                        tooltip: 'Load English morning coffee reminder example',
+                        avatar: const Icon(Icons.record_voice_over, size: 18),
+                        label: const Text('English Coffee Reminder'),
+                        onPressed: alarm.isRinging
+                            ? null
+                            : () {
+                                ctrl.applyExamplePreset(
+                                  PresetMessageModel
+                                      .defaultEnglishCoffeeMessage,
+                                );
+                              },
                       ),
-                      Semantics(
-                        button: true,
-                        label:
+                      ActionChip(
+                        key: const Key('preset_chip_mandarin'),
+                        tooltip:
                             'Load Mandarin Chinese morning coffee reminder example',
-                        child: ActionChip(
-                          key: const Key('preset_chip_mandarin'),
-                          avatar: const Icon(Icons.translate, size: 18),
-                          label: const Text('中文早起提醒 (Mandarin)'),
-                          onPressed: alarm.isRinging
-                              ? null
-                              : () {
-                                  ctrl.applyExamplePreset(
-                                    PresetMessageModel
-                                        .defaultMandarinCoffeeMessage,
-                                  );
-                                },
-                        ),
+                        avatar: const Icon(Icons.translate, size: 18),
+                        label: const Text('中文早起提醒 (Mandarin)'),
+                        onPressed: alarm.isRinging
+                            ? null
+                            : () {
+                                ctrl.applyExamplePreset(
+                                  PresetMessageModel
+                                      .defaultMandarinCoffeeMessage,
+                                );
+                              },
                       ),
-                      Semantics(
-                        button: true,
-                        label: 'Clear reminder textbox',
-                        child: ActionChip(
-                          key: const Key('preset_chip_clear'),
-                          avatar: const Icon(Icons.clear, size: 18),
-                          label: const Text('Clear Text'),
-                          onPressed: alarm.isRinging
-                              ? null
-                              : () {
-                                  ctrl.updateDraftMessage('');
-                                },
-                        ),
+                      ActionChip(
+                        key: const Key('preset_chip_clear'),
+                        tooltip: 'Clear reminder textbox',
+                        avatar: const Icon(Icons.clear, size: 18),
+                        label: const Text('Clear Text'),
+                        onPressed: alarm.isRinging
+                            ? null
+                            : () {
+                                ctrl.updateDraftMessage('');
+                              },
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
 
                   // Preset Message Textbox
-                  Directionality(
+                  TextField(
+                    key: const Key('preset_message_textfield'),
+                    controller: _messageTextController,
                     textDirection: detected.isRtl
                         ? TextDirection.rtl
                         : TextDirection.ltr,
-                    child: TextField(
-                      key: const Key('preset_message_textfield'),
-                      controller: _messageTextController,
-                      enabled: !alarm.isRinging,
-                      minLines: 3,
-                      maxLines: 6,
-                      onChanged: ctrl.updateDraftMessage,
-                      decoration: InputDecoration(
-                        labelText: 'Preset Spoken Reminder Message',
-                        hintText:
-                            'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
-                        alignLabelWithHint: true,
-                        border: const OutlineInputBorder(),
-                        helperText:
-                            '$runeCount / ${PresetMessageModel.maxCharacters} characters',
-                        errorText: ctrl.validationError,
-                        errorMaxLines: 3,
-                      ),
+                    enabled: !alarm.isRinging,
+                    minLines: 3,
+                    maxLines: 6,
+                    onChanged: ctrl.updateDraftMessage,
+                    decoration: InputDecoration(
+                      labelText: 'Preset Spoken Reminder Message',
+                      hintText:
+                          'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
+                      alignLabelWithHint: true,
+                      border: const OutlineInputBorder(),
+                      helperText:
+                          '$runeCount / ${PresetMessageModel.maxCharacters} characters',
+                      errorText: ctrl.validationError,
+                      errorMaxLines: 3,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -1004,8 +1095,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                     spacing: 12,
                     runSpacing: 12,
                     children: [
-                      SizedBox(
-                        height: 52,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
                         child: FilledButton.icon(
                           key: const Key('save_preset_button'),
                           onPressed: (ctrl.isBusy || alarm.isRinging)
@@ -1017,8 +1108,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                           label: const Text('Save Preset Message'),
                         ),
                       ),
-                      SizedBox(
-                        height: 52,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
                         child: FilledButton.tonalIcon(
                           key: const Key('preview_voice_button'),
                           onPressed: (ctrl.isBusy || alarm.isRinging)
@@ -1031,8 +1122,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                         ),
                       ),
                       if (ctrl.isPlayingPreview && !alarm.isRinging)
-                        SizedBox(
-                          height: 52,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 52),
                           child: OutlinedButton.icon(
                             key: const Key('stop_preview_button'),
                             onPressed: ctrl.stopVoicePreview,
@@ -1111,6 +1202,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                           Text(
                             ctrl.savedMessage,
                             key: const Key('saved_message_summary_text'),
+                            textDirection:
+                                LanguageDetector.detect(ctrl.savedMessage).isRtl
+                                    ? TextDirection.rtl
+                                    : TextDirection.ltr,
                             style: theme.textTheme.bodyMedium,
                           ),
                         ],
@@ -1165,14 +1260,35 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                                 obscureText: true,
                                 enableSuggestions: false,
                                 autocorrect: false,
-                                onChanged: ctrl.setUserApiKey,
+                                onChanged: ctrl.updateUserApiKeyDebounced,
                                 decoration: const InputDecoration(
                                   labelText:
-                                      'Your Gemini Free-Tier API Key (stored locally only)',
+                                      'Your Gemini Free-Tier API Key (stored in device Keychain/Keystore)',
                                   border: OutlineInputBorder(),
                                 ),
                               ),
                             ],
+                            const SizedBox(height: 12),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: OutlinedButton.icon(
+                                  key: const Key(
+                                    'clear_cached_audio_inline_button',
+                                  ),
+                                  onPressed: alarm.isRinging
+                                      ? null
+                                      : _confirmAndClearLocalData,
+                                  icon: const Icon(Icons.delete_sweep_outlined),
+                                  label: const Text(
+                                    'Clear Cached Audio & Reset Local Data',
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),

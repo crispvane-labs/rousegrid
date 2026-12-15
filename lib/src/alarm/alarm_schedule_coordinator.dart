@@ -24,6 +24,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
 
   DateTime? _nextScheduledTarget;
   String? _lastFiredTargetKey;
+  String? _lastAnnouncedCountdownLabel;
   Timer? _exactTriggerTimer;
   Timer? _countdownTicker;
   bool _isDisposed = false;
@@ -38,6 +39,14 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     return 'Armed · ${DailyAlarmSchedule.formatTimeUntil(now: _nowProvider(), nextTrigger: _nextScheduledTarget!)}';
   }
 
+  /// Re-evaluates due alarms and resynchronizes timers after OS sleep/wake
+  /// or timezone/wall-clock changes (`AppLifecycleState.resumed`).
+  void handleAppResumed() {
+    if (_isDisposed) return;
+    checkAndFireIfDue();
+    _syncScheduleTimer();
+  }
+
   void _syncScheduleTimer() {
     if (_isDisposed) return;
     _cancelTimers();
@@ -45,6 +54,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     final schedule = presetController.dailySchedule;
     if (!schedule.isEnabled) {
       _nextScheduledTarget = null;
+      _lastAnnouncedCountdownLabel = countdownLabel;
       notifyListeners();
       return;
     }
@@ -52,6 +62,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     final now = _nowProvider();
     final target = schedule.nextTriggerAfter(now);
     _nextScheduledTarget = target;
+    _lastAnnouncedCountdownLabel = countdownLabel;
 
     final delay = target.difference(now);
     _exactTriggerTimer = Timer(
@@ -62,7 +73,11 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     _countdownTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_isDisposed) return;
       checkAndFireIfDue();
-      notifyListeners();
+      final currentLabel = countdownLabel;
+      if (currentLabel != _lastAnnouncedCountdownLabel) {
+        _lastAnnouncedCountdownLabel = currentLabel;
+        notifyListeners();
+      }
     });
 
     notifyListeners();
@@ -117,8 +132,13 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     _countdownTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_isDisposed) return;
       checkAndFireIfDue();
-      notifyListeners();
+      final currentLabel = countdownLabel;
+      if (currentLabel != _lastAnnouncedCountdownLabel) {
+        _lastAnnouncedCountdownLabel = currentLabel;
+        notifyListeners();
+      }
     });
+    _lastAnnouncedCountdownLabel = countdownLabel;
     notifyListeners();
   }
 

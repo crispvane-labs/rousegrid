@@ -121,16 +121,21 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                   Icon(Icons.help_outline, color: colorScheme.primary),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      'Rousegrid Help',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Rousegrid Help',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
-                  SizedBox(
-                    width: 48,
-                    height: 48,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
                     child: IconButton(
                       key: const Key('close_help_dialog_button'),
                       tooltip: 'Close Help',
@@ -184,48 +189,66 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                   border: const OutlineInputBorder(),
                 ),
               ),
-
-              if (_showOperators) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final chip in _operatorInsertChips)
-                      ActionChip(
-                        key: Key('insert_operator_chip_${chip.key}'),
-                        label: Text(chip.key),
-                        onPressed: () => _insertOperatorSnippet(chip.value),
-                      ),
-                  ],
-                ),
-              ],
-
-              const SizedBox(height: 10),
-              Text(
-                '${ordered.length} matching '
-                '${ordered.length == 1 ? 'topic' : 'topics'}',
-                key: const Key('help_results_count_text'),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
 
               Expanded(
-                child: ordered.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No Help topics match "$_query". Try broadening '
-                          'your Boolean operators or clearing filters.',
-                          key: const Key('help_empty_results_text'),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
+                child: CustomScrollView(
+                  slivers: [
+                    if (_showOperators)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final chip in _operatorInsertChips)
+                                ActionChip(
+                                  key: Key('insert_operator_chip_${chip.key}'),
+                                  label: Text(chip.key),
+                                  onPressed: () =>
+                                      _insertOperatorSnippet(chip.value),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${ordered.length} matching '
+                            '${ordered.length == 1 ? 'topic' : 'topics'}',
+                            key: const Key('help_results_count_text'),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (ordered.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Text(
+                              'No Help topics match "$_query". Try broadening '
+                              'your Boolean operators or clearing filters.',
+                              key: const Key('help_empty_results_text'),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           ),
                         ),
                       )
-                    : ListView.separated(
+                    else
+                      SliverList.separated(
                         itemCount: ordered.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
@@ -250,9 +273,14 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
-                                      Expanded(
+                                      Semantics(
+                                        header: true,
                                         child: Text(
                                           topic.title,
                                           style: theme.textTheme.titleSmall
@@ -291,6 +319,8 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                           );
                         },
                       ),
+                  ],
+                ),
               ),
             ],
           ),

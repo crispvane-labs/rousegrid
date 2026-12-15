@@ -17,9 +17,13 @@ class SearchableRecord {
   final List<String> tags;
   final Map<String, String> fields;
 
-  String get _combinedLower =>
-      '${title.toLowerCase()}\n${body.toLowerCase()}\n'
-      '${section.toLowerCase()}\n${tags.join(' ').toLowerCase()}';
+  String get _combinedLower {
+    final extra = fields.values.isEmpty
+        ? ''
+        : '\n${fields.values.join('\n').toLowerCase()}';
+    return '${id.toLowerCase()}\n${title.toLowerCase()}\n${body.toLowerCase()}\n'
+        '${section.toLowerCase()}\n${tags.join(' ').toLowerCase()}$extra';
+  }
 }
 
 enum _TokenType {
@@ -103,13 +107,20 @@ class _TermNode extends _QueryNode {
 
     if (fieldQualifier != null && fieldQualifier!.isNotEmpty) {
       final key = fieldQualifier!.toLowerCase();
+      if (key == 'tag' || key == 'tags') {
+        return record.tags.any(
+          (tag) => _matchTag(tag.toLowerCase(), targetNeedle),
+        );
+      }
       final String candidateSpace;
       if (key == 'section') {
         candidateSpace = record.section.toLowerCase();
-      } else if (key == 'tag' || key == 'tags') {
-        candidateSpace = record.tags.join(' ').toLowerCase();
       } else if (key == 'title') {
         candidateSpace = record.title.toLowerCase();
+      } else if (key == 'body') {
+        candidateSpace = record.body.toLowerCase();
+      } else if (key == 'id') {
+        candidateSpace = record.id.toLowerCase();
       } else {
         candidateSpace = (record.fields[key] ?? '').toLowerCase();
       }
@@ -117,6 +128,17 @@ class _TermNode extends _QueryNode {
     }
 
     return _matchText(record._combinedLower, targetNeedle);
+  }
+
+  bool _matchTag(String tagLower, String needle) {
+    if (!isPhrase && needle.endsWith('*') && needle.length > 1) {
+      final prefix = needle.substring(0, needle.length - 1);
+      return tagLower.startsWith(prefix);
+    }
+    return tagLower == needle ||
+        tagLower
+            .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+            .contains(needle);
   }
 
   bool _matchText(String haystack, String needle) {
@@ -272,80 +294,128 @@ class _BooleanParser {
 
   final List<_QueryToken> _tokens;
   int _pos = 0;
+  int _parenDepth = 0;
 
   bool get _hasMore => _pos < _tokens.length;
   _QueryToken get _peek => _tokens[_pos];
   _QueryToken _consume() => _tokens[_pos++];
 
   _QueryNode parse() {
-    if (!_hasMore) return const _AllNode();
-    return _parseOr();
+    final result = _parseOr();
+    return result ?? const _AllNode();
   }
 
-  _QueryNode _parseOr() {
-    _QueryNode node = _parseAnd();
-    while (_hasMore && _peek.type == _TokenType.orOp) {
-      _consume();
-      if (!_hasMore) break;
-      final right = _parseAnd();
-      node = _OrNode(node, right);
-    }
-    return node;
-  }
-
-  _QueryNode _parseAnd() {
-    _QueryNode node = _parseUnary();
+  _QueryNode? _parseOr() {
+    _QueryNode? left = _parseAnd();
     while (_hasMore) {
-      if (_peek.type == _TokenType.andOp) {
+      if (_peek.type == _TokenType.rparen) {
+        if (_parenDepth > 0) break;
         _consume();
-        if (!_hasMore) break;
-        node = _AndNode(node, _parseUnary());
-      } else if (_peek.type == _TokenType.term ||
-          _peek.type == _TokenType.notOp ||
-          _peek.type == _TokenType.lparen) {
-        // Implicit AND between adjacent terms/groups.
-        node = _AndNode(node, _parseUnary());
+        continue;
+      }
+      if (_peek.type == _TokenType.orOp) {
+        _consume();
+        final right = _parseAnd();
+        if (right == null) {
+          break;
+        }
+        left = left == null ? right : _OrNode(left, right);
       } else {
         break;
       }
     }
-    return node;
+    return left;
   }
 
-  _QueryNode _parseUnary() {
-    if (_hasMore && _peek.type == _TokenType.notOp) {
+  _QueryNode? _parseAnd() {
+    _QueryNode? left = _parseUnary();
+    while (_hasMore) {
+      if (_peek.type == _TokenType.orOp) {
+        break;
+      }
+      if (_peek.type == _TokenType.rparen) {
+        if (_parenDepth > 0) break;
+        _consume();
+        continue;
+      }
+      if (_peek.type == _TokenType.andOp) {
+        _consume();
+        final right = _parseUnary();
+        if (right == null) {
+          break;
+        }
+        left = left == null ? right : _AndNode(left, right);
+      } else {
+        // Implicit AND between adjacent terms/groups.
+        final right = _parseUnary();
+        if (right == null) {
+          break;
+        }
+        left = left == null ? right : _AndNode(left, right);
+      }
+    }
+    return left;
+  }
+
+  _QueryNode? _parseUnary() {
+    while (_hasMore &&
+        (_peek.type == _TokenType.andOp ||
+            _peek.type == _TokenType.orOp ||
+            (_peek.type == _TokenType.rparen && _parenDepth == 0))) {
+      // Skip leading stray binary operator or unmatched top-level `)`.
       _consume();
-      if (!_hasMore) return const _AllNode();
-      return _NotNode(_parseUnary());
+    }
+    if (!_hasMore || (_peek.type == _TokenType.rparen && _parenDepth > 0)) {
+      return null;
+    }
+    if (_peek.type == _TokenType.notOp) {
+      _consume();
+      final operand = _parseUnary();
+      if (operand == null) {
+        return null;
+      }
+      return _NotNode(operand);
     }
     return _parsePrimary();
   }
 
-  _QueryNode _parsePrimary() {
-    if (!_hasMore) return const _AllNode();
-    final tok = _peek;
-    if (tok.type == _TokenType.lparen) {
-      _consume();
-      if (_hasMore && _peek.type == _TokenType.rparen) {
+  _QueryNode? _parsePrimary() {
+    while (_hasMore) {
+      final tok = _peek;
+      if (tok.type == _TokenType.rparen) {
+        if (_parenDepth > 0) {
+          return null;
+        }
         _consume();
-        return const _AllNode();
+        continue;
       }
-      final inner = _parseOr();
-      if (_hasMore && _peek.type == _TokenType.rparen) {
+      if (tok.type == _TokenType.lparen) {
         _consume();
+        _parenDepth++;
+        final inner = _parseOr();
+        if (_hasMore && _peek.type == _TokenType.rparen) {
+          _consume();
+        }
+        _parenDepth--;
+        if (inner != null) {
+          return inner;
+        }
+        continue;
       }
-      return inner;
-    }
-    if (tok.type == _TokenType.term) {
+      if (tok.type == _TokenType.term) {
+        _consume();
+        if (tok.value.trim().isEmpty) {
+          continue;
+        }
+        return _TermNode(
+          value: tok.value,
+          isPhrase: tok.isPhrase,
+          fieldQualifier: tok.fieldQualifier,
+        );
+      }
+      // Stray operator token — skip safely.
       _consume();
-      return _TermNode(
-        value: tok.value,
-        isPhrase: tok.isPhrase,
-        fieldQualifier: tok.fieldQualifier,
-      );
     }
-    // Unexpected stray operator/rparen — skip safely without throwing.
-    _consume();
-    return _hasMore ? _parsePrimary() : const _AllNode();
+    return null;
   }
 }

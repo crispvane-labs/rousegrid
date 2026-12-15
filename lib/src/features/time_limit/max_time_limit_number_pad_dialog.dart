@@ -67,28 +67,26 @@ class _MaxTimeLimitNumberPadDialogState
   Widget _buildDigitButton({
     required String digit,
     required ThemeData theme,
-    required ColorScheme colorScheme,
   }) {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(4),
-        child: Semantics(
-          button: true,
-          label: 'Number pad digit $digit',
-          child: SizedBox(
-            height: 48,
-            child: FilledButton.tonal(
-              key: Key('numpad_key_$digit'),
-              onPressed: () => _pressKey(digit),
-              style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                textStyle: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: FilledButton.tonal(
+            key: Key('numpad_key_$digit'),
+            onPressed: () => _pressKey(digit),
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(digit),
+              textStyle: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: Text(
+              digit,
+              semanticsLabel: 'Number pad digit $digit',
             ),
           ),
         ),
@@ -113,10 +111,13 @@ class _MaxTimeLimitNumberPadDialogState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Set Max Alert Time Limit',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
+              Semantics(
+                header: true,
+                child: Text(
+                  'Set Max Alert Time Limit',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
@@ -189,13 +190,16 @@ class _MaxTimeLimitNumberPadDialogState
 
               const SizedBox(height: 10),
               Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: const Key('numpad_reset_30_button'),
-                  onPressed: () =>
-                      _pressKey(AlertTimeLimitModel.keyResetDefault),
-                  icon: const Icon(Icons.restore, size: 18),
-                  label: const Text('Reset to 30 mins (Default)'),
+                alignment: AlignmentDirectional.centerEnd,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: TextButton.icon(
+                    key: const Key('numpad_reset_30_button'),
+                    onPressed: () =>
+                        _pressKey(AlertTimeLimitModel.keyResetDefault),
+                    icon: const Icon(Icons.restore, size: 18),
+                    label: const Text('Reset to 30 mins (Default)'),
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
@@ -203,59 +207,23 @@ class _MaxTimeLimitNumberPadDialogState
               // 3x4 Custom On-Screen Number Pad
               Row(
                 children: [
-                  _buildDigitButton(
-                    digit: '1',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
-                  _buildDigitButton(
-                    digit: '2',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
-                  _buildDigitButton(
-                    digit: '3',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
+                  _buildDigitButton(digit: '1', theme: theme),
+                  _buildDigitButton(digit: '2', theme: theme),
+                  _buildDigitButton(digit: '3', theme: theme),
                 ],
               ),
               Row(
                 children: [
-                  _buildDigitButton(
-                    digit: '4',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
-                  _buildDigitButton(
-                    digit: '5',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
-                  _buildDigitButton(
-                    digit: '6',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
+                  _buildDigitButton(digit: '4', theme: theme),
+                  _buildDigitButton(digit: '5', theme: theme),
+                  _buildDigitButton(digit: '6', theme: theme),
                 ],
               ),
               Row(
                 children: [
-                  _buildDigitButton(
-                    digit: '7',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
-                  _buildDigitButton(
-                    digit: '8',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
-                  _buildDigitButton(
-                    digit: '9',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
+                  _buildDigitButton(digit: '7', theme: theme),
+                  _buildDigitButton(digit: '8', theme: theme),
+                  _buildDigitButton(digit: '9', theme: theme),
                 ],
               ),
               Row(
@@ -263,49 +231,43 @@ class _MaxTimeLimitNumberPadDialogState
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(4),
-                      child: Semantics(
-                        button: true,
-                        label: 'Clear digits',
-                        child: SizedBox(
-                          height: 48,
-                          child: OutlinedButton(
-                            key: const Key('numpad_key_clear'),
-                            onPressed: () =>
-                                _pressKey(AlertTimeLimitModel.keyClear),
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: OutlinedButton(
+                          key: const Key('numpad_key_clear'),
+                          onPressed: () =>
+                              _pressKey(AlertTimeLimitModel.keyClear),
+                          style: OutlinedButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Text('Clear'),
+                          ),
+                          child: const Text(
+                            'Clear',
+                            semanticsLabel: 'Clear digits',
                           ),
                         ),
                       ),
                     ),
                   ),
-                  _buildDigitButton(
-                    digit: '0',
-                    theme: theme,
-                    colorScheme: colorScheme,
-                  ),
+                  _buildDigitButton(digit: '0', theme: theme),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(4),
-                      child: Semantics(
-                        button: true,
-                        label: 'Backspace',
-                        child: SizedBox(
-                          height: 48,
-                          child: OutlinedButton(
-                            key: const Key('numpad_key_backspace'),
-                            onPressed: () =>
-                                _pressKey(AlertTimeLimitModel.keyBackspace),
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: OutlinedButton(
+                          key: const Key('numpad_key_backspace'),
+                          onPressed: () =>
+                              _pressKey(AlertTimeLimitModel.keyBackspace),
+                          style: OutlinedButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(Icons.backspace_outlined),
+                          ),
+                          child: const Icon(
+                            Icons.backspace_outlined,
+                            semanticLabel: 'Backspace',
                           ),
                         ),
                       ),
@@ -320,16 +282,16 @@ class _MaxTimeLimitNumberPadDialogState
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  SizedBox(
-                    height: 48,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
                     child: TextButton(
                       key: const Key('numpad_cancel_button'),
                       onPressed: () => Navigator.of(context).pop(),
                       child: const Text('Cancel'),
                     ),
                   ),
-                  SizedBox(
-                    height: 48,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
                     child: FilledButton.icon(
                       key: const Key('numpad_save_button'),
                       onPressed: _handleSave,
