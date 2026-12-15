@@ -32,6 +32,8 @@ class MainActivity : FlutterActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
+    @Volatile
+    private var activeUtteranceId: String? = null
     private var pendingUtterance: Triple<String, String, Boolean>? = null
     private var pendingPlaybackResult: MethodChannel.Result? = null
 
@@ -67,27 +69,41 @@ class MainActivity : FlutterActivity() {
                     override fun onStart(utteranceId: String?) {}
 
                     override fun onDone(utteranceId: String?) {
-                        completePendingPlayback()
+                        if (utteranceId != null && utteranceId == activeUtteranceId) {
+                            activeUtteranceId = null
+                            completePendingPlayback()
+                        }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        completePendingPlayback()
+                        if (utteranceId != null && utteranceId == activeUtteranceId) {
+                            activeUtteranceId = null
+                            completePendingPlayback()
+                        }
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        completePendingPlayback()
+                        if (utteranceId != null && utteranceId == activeUtteranceId) {
+                            activeUtteranceId = null
+                            completePendingPlayback()
+                        }
                     }
 
                     override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                        completePendingPlayback()
+                        if (utteranceId != null && utteranceId == activeUtteranceId) {
+                            activeUtteranceId = null
+                            completePendingPlayback()
+                        }
                     }
                 },
             )
             val pending = pendingUtterance
+            pendingUtterance = null
             if (ttsReady && pending != null) {
-                pendingUtterance = null
                 speakWithBestFemaleVoice(pending.first, pending.second)
+            } else if (!ttsReady) {
+                completePendingPlayback()
             }
         }
     }
@@ -175,7 +191,8 @@ class MainActivity : FlutterActivity() {
                     return
                 }
                 try {
-                    val tempFile = File(applicationContext.cacheDir, "active_playback.wav")
+                    stopAllOutput()
+                    val tempFile = File(deviceProtectedContext().cacheDir, "active_playback.wav")
                     FileOutputStream(tempFile).use { it.write(bytes) }
                     playAudioFileOnSpeaker(tempFile, waitForCompletion, result)
                 } catch (e: Exception) {
@@ -271,18 +288,20 @@ class MainActivity : FlutterActivity() {
             }
         }
         player.setOnCompletionListener { mp ->
+            val wasActive = (mediaPlayer === mp)
             mp.release()
-            if (mediaPlayer === mp) {
+            if (wasActive) {
                 mediaPlayer = null
+                completePendingPlayback()
             }
-            completePendingPlayback()
         }
         player.setOnErrorListener { mp, _, _ ->
+            val wasActive = (mediaPlayer === mp)
             mp.release()
-            if (mediaPlayer === mp) {
+            if (wasActive) {
                 mediaPlayer = null
+                completePendingPlayback()
             }
-            completePendingPlayback()
             true
         }
         player.start()
@@ -308,8 +327,10 @@ class MainActivity : FlutterActivity() {
         engine.setSpeechRate(0.96f)
         engine.setPitch(1.03f)
         val utteranceId = "rousegrid_" + UUID.randomUUID().toString()
+        activeUtteranceId = utteranceId
         val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (code == TextToSpeech.ERROR) {
+            activeUtteranceId = null
             completePendingPlayback()
         }
     }
@@ -443,6 +464,7 @@ class MainActivity : FlutterActivity() {
     private fun stopAllOutput() {
         cancelVibration()
         pendingUtterance = null
+        activeUtteranceId = null
         mediaPlayer?.let { player ->
             try {
                 player.setOnCompletionListener(null)

@@ -134,6 +134,53 @@ void main() {
       expect(alarm.isRinging, isFalse);
       expect(alarm.errorBanner, contains('Alarm speaker output interrupted'));
     });
+
+    test('serializes concurrent re-entrant triggerAlarm calls without leaking duplicate sessions', () async {
+      final bridge = FakeVoicePlatformBridge();
+      final alarm = AlarmSequencerController(
+        bridge: bridge,
+        pauseScheduler: (d, _) async {},
+      );
+
+      await Future.wait([
+        alarm.triggerAlarm(
+          presetMessage: PresetMessageModel.defaultEnglishCoffeeMessage,
+          maxSpokenLoopsForTesting: 1,
+        ),
+        alarm.triggerAlarm(
+          presetMessage: PresetMessageModel.defaultMandarinCoffeeMessage,
+          maxSpokenLoopsForTesting: 1,
+        ),
+      ]);
+
+      expect(alarm.isRinging, isFalse);
+      expect(alarm.activeAlarmLanguage.bcp47Tag, 'zh-CN');
+      expect(alarm.spokenLoopCount, 1);
+    });
+
+    test('dispose() mid-ring immediately stops native audio hardware output', () async {
+      final bridge = FakeVoicePlatformBridge();
+      final pauseEntered = Completer<void>();
+      final alarm = AlarmSequencerController(
+        bridge: bridge,
+        pauseScheduler: (_, cancelSignal) async {
+          if (!pauseEntered.isCompleted) pauseEntered.complete();
+          await cancelSignal;
+        },
+      );
+
+      final runFuture = alarm.triggerAlarm(
+        presetMessage: PresetMessageModel.defaultEnglishCoffeeMessage,
+      );
+      await pauseEntered.future;
+      expect(alarm.isRinging, isTrue);
+
+      alarm.dispose();
+      await runFuture;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bridge.stopCalls, greaterThanOrEqualTo(1));
+    });
   });
 
   testWidgets(

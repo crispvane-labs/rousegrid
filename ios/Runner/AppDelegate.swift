@@ -29,6 +29,7 @@ import UserNotifications
 
 final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
   private var audioPlayer: AVAudioPlayer?
+  private weak var activeUtterance: AVSpeechUtterance?
   private let speechSynthesizer = AVSpeechSynthesizer()
   private var pendingPlaybackCompletion: FlutterResult?
 
@@ -42,6 +43,27 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   override init() {
     super.init()
     speechSynthesizer.delegate = self
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleAudioInterruption(_:)),
+      name: AVAudioSession.interruptionNotification,
+      object: AVAudioSession.sharedInstance()
+    )
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  @objc private func handleAudioInterruption(_ notification: Notification) {
+    guard let info = notification.userInfo,
+          let rawType = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
+      return
+    }
+    if type == .began {
+      stopAllOutput()
+    }
   }
 
   func attach(to channel: FlutterMethodChannel) {
@@ -163,6 +185,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
         if waitForCompletion {
           pendingPlaybackCompletion = result
         }
+        activeUtterance = utterance
         speechSynthesizer.speak(utterance)
         if !waitForCompletion {
           result(nil)
@@ -208,24 +231,30 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    if audioPlayer === player {
-      audioPlayer = nil
-    }
+    guard audioPlayer === player else { return }
+    audioPlayer = nil
+    deactivateSpeakerSessionIfIdle()
     completePendingPlayback()
   }
 
   func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-    if audioPlayer === player {
-      audioPlayer = nil
-    }
+    guard audioPlayer === player else { return }
+    audioPlayer = nil
+    deactivateSpeakerSessionIfIdle()
     completePendingPlayback()
   }
 
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    guard activeUtterance === utterance else { return }
+    activeUtterance = nil
+    deactivateSpeakerSessionIfIdle()
     completePendingPlayback()
   }
 
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+    guard activeUtterance === utterance else { return }
+    activeUtterance = nil
+    deactivateSpeakerSessionIfIdle()
     completePendingPlayback()
   }
 
@@ -282,11 +311,21 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
 
   private func configureSpeakerSession() throws {
     let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playback, mode: .spokenAudio, options: [.defaultToSpeaker, .duckOthers])
+    try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
     try session.setActive(true)
   }
 
+  private func deactivateSpeakerSessionIfIdle() {
+    if audioPlayer == nil && !speechSynthesizer.isSpeaking {
+      try? AVAudioSession.sharedInstance().setActive(
+        false,
+        options: [.notifyOthersOnDeactivation]
+      )
+    }
+  }
+
   private func stopAllOutput() {
+    activeUtterance = nil
     if let player = audioPlayer {
       player.delegate = nil
       if player.isPlaying {
@@ -297,6 +336,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     if speechSynthesizer.isSpeaking {
       speechSynthesizer.stopSpeaking(at: .immediate)
     }
+    deactivateSpeakerSessionIfIdle()
     completePendingPlayback()
   }
 

@@ -136,7 +136,9 @@ class AlarmSequencerController extends ChangeNotifier {
   String? _lastCompletedSummary;
 
   int _sessionToken = 0;
-  Completer<void>? _cancelCompleter;
+  int _triggerTicket = 0;
+  bool _isDisposed = false;
+  Completer<void>? _activePauseCancelCompleter;
   CancellableTimerHandle? _cutoffTimer;
   Timer? _countdownTicker;
 
@@ -182,7 +184,21 @@ class AlarmSequencerController extends ChangeNotifier {
     return _DartTimerHandle(Timer(maxDuration, onTimeLimitReached));
   }
 
-  bool _isTokenActive(int token) => _sessionToken == token && isRinging;
+  bool _isTokenActive(int token) =>
+      !_isDisposed && _sessionToken == token && isRinging;
+
+  Future<void> _awaitCancellableStep(Duration duration, int token) async {
+    if (!_isTokenActive(token)) return;
+    final stepCancel = Completer<void>();
+    _activePauseCancelCompleter = stepCancel;
+    try {
+      await _pauseScheduler(duration, stepCancel.future);
+    } finally {
+      if (identical(_activePauseCancelCompleter, stepCancel)) {
+        _activePauseCancelCompleter = null;
+      }
+    }
+  }
 
   Future<void> _emitVibrationPulseIfEnabled() async {
     if (!_activeOutputMode.triggersVibration) return;
@@ -222,15 +238,20 @@ class AlarmSequencerController extends ChangeNotifier {
     final effectiveDuration =
         maxDurationOverrideForTesting ?? Duration(minutes: clampedMinutes);
 
-    // Cancel any previous session or voice preview cleanly before starting.
+    // Serialize concurrent manual + scheduled triggers and cancel any prior session.
+    final int myTicket = ++_triggerTicket;
     await _stopInternal(recordSummary: false, stoppedByTimeLimit: false);
+    if (_isDisposed || _triggerTicket != myTicket) {
+      return;
+    }
     onBeforeStart?.call();
 
     final normalizedMessage = validation.sanitizedMessage;
     final language = LanguageDetector.detect(normalizedMessage);
     final int token = ++_sessionToken;
-    final cancelCompleter = Completer<void>();
-    _cancelCompleter = cancelCompleter;
+
+    _cutoffTimer?.cancel();
+    _countdownTicker?.cancel();
 
     _activeAlarmMessage = normalizedMessage;
     _activeAlarmLanguage = language;
@@ -277,10 +298,7 @@ class AlarmSequencerController extends ChangeNotifier {
       if (outputMode.playsAudio && twoSoundsPairWav != null) {
         await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
       } else {
-        await _pauseScheduler(
-          vibrationOnlyBeatDuration,
-          cancelCompleter.future,
-        );
+        await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
       }
       if (!_isTokenActive(token)) return;
 
@@ -292,10 +310,7 @@ class AlarmSequencerController extends ChangeNotifier {
       if (outputMode.playsAudio && twoSoundsPairWav != null) {
         await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
       } else {
-        await _pauseScheduler(
-          vibrationOnlyBeatDuration,
-          cancelCompleter.future,
-        );
+        await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
       }
       if (!_isTokenActive(token)) return;
 
@@ -314,10 +329,7 @@ class AlarmSequencerController extends ChangeNotifier {
             language: language,
           );
         } else {
-          await _pauseScheduler(
-            vibrationOnlyBeatDuration,
-            cancelCompleter.future,
-          );
+          await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
         }
         if (!_isTokenActive(token)) return;
 
@@ -329,7 +341,7 @@ class AlarmSequencerController extends ChangeNotifier {
 
         _phase = AlarmRingPhase.twoSecondPause;
         notifyListeners();
-        await _pauseScheduler(interMessageSilence, cancelCompleter.future);
+        await _awaitCancellableStep(interMessageSilence, token);
         if (!_isTokenActive(token)) return;
       }
     } on PlatformException catch (e) {
@@ -401,8 +413,8 @@ class AlarmSequencerController extends ChangeNotifier {
     _countdownTicker?.cancel();
     _countdownTicker = null;
 
-    final completer = _cancelCompleter;
-    _cancelCompleter = null;
+    final completer = _activePauseCancelCompleter;
+    _activePauseCancelCompleter = null;
 
     if (wasRinging) {
       _stoppedByMaxTimeLimit = stoppedByTimeLimit;
@@ -435,7 +447,9 @@ class AlarmSequencerController extends ChangeNotifier {
       if (completer != null && !completer.isCompleted) {
         completer.complete();
       }
-      notifyListeners();
+      if (!_isDisposed) {
+        notifyListeners();
+      }
 
       if (modeAtStop.triggersVibration) {
         try {
@@ -460,11 +474,28 @@ class AlarmSequencerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    final bool wasRinging = isRinging;
+    final AlarmOutputMode modeAtDispose = _activeOutputMode;
+    _isDisposed = true;
+    _triggerTicket += 1;
+    _sessionToken += 1;
+    _phase = AlarmRingPhase.idle;
     _cutoffTimer?.cancel();
+    _cutoffTimer = null;
     _countdownTicker?.cancel();
-    final completer = _cancelCompleter;
+    _countdownTicker = null;
+    final completer = _activePauseCancelCompleter;
+    _activePauseCancelCompleter = null;
     if (completer != null && !completer.isCompleted) {
       completer.complete();
+    }
+    if (wasRinging) {
+      if (modeAtDispose.triggersVibration) {
+        unawaited(_bridge.stopVibration().catchError((_) {}));
+      }
+      if (modeAtDispose.playsAudio) {
+        unawaited(_bridge.stopPlayback().catchError((_) {}));
+      }
     }
     super.dispose();
   }

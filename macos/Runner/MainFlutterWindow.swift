@@ -26,6 +26,7 @@ class MainFlutterWindow: NSWindow {
 
 final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
   private var audioPlayer: AVAudioPlayer?
+  private weak var activeUtterance: AVSpeechUtterance?
   private let speechSynthesizer = AVSpeechSynthesizer()
   private var pendingPlaybackCompletion: FlutterResult?
 
@@ -156,6 +157,7 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       if waitForCompletion {
         pendingPlaybackCompletion = result
       }
+      activeUtterance = utterance
       speechSynthesizer.speak(utterance)
       if !waitForCompletion {
         result(nil)
@@ -198,24 +200,26 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    if audioPlayer === player {
-      audioPlayer = nil
-    }
+    guard audioPlayer === player else { return }
+    audioPlayer = nil
     completePendingPlayback()
   }
 
   func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-    if audioPlayer === player {
-      audioPlayer = nil
-    }
+    guard audioPlayer === player else { return }
+    audioPlayer = nil
     completePendingPlayback()
   }
 
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    guard activeUtterance === utterance else { return }
+    activeUtterance = nil
     completePendingPlayback()
   }
 
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+    guard activeUtterance === utterance else { return }
+    activeUtterance = nil
     completePendingPlayback()
   }
 
@@ -275,6 +279,7 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   private func stopAllOutput() {
+    activeUtterance = nil
     if let player = audioPlayer {
       player.delegate = nil
       if player.isPlaying {
