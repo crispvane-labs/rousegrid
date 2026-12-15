@@ -1165,7 +1165,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   ctrl.previewVoiceOnSpeaker();
                                 },
                           icon: const Icon(Icons.volume_up),
-                          label: const Text('Preview Female Voice'),
+                          label: const Text('Preview Voice'),
                         ),
                       ),
                       if (ctrl.isPlayingPreview && !alarm.isRinging)

@@ -42,6 +42,8 @@ void main() {
       final previewFinder = find.byKey(const Key('preview_voice_button'));
       expect(tester.getSize(saveFinder).height, greaterThanOrEqualTo(48));
       expect(tester.getSize(previewFinder).height, greaterThanOrEqualTo(48));
+      expect(find.text('Preview Voice'), findsOneWidget);
+      expect(find.text('Preview Female Voice'), findsNothing);
 
       // 2. Switch to Mandarin chip -> updates voice profile to Mandarin Chinese (zh-CN).
       final mandarinChip = find.byKey(const Key('preset_chip_mandarin'));
