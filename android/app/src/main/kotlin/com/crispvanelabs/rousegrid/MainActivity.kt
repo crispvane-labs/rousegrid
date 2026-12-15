@@ -1,6 +1,9 @@
 package com.crispvanelabs.rousegrid
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
@@ -20,6 +23,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 
@@ -232,6 +236,21 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
 
+            "scheduleNativeDailyAlarm" -> {
+                val hour = call.argument<Int>("hour") ?: -1
+                val minute = call.argument<Int>("minute") ?: -1
+                if (hour !in 0..23 || minute !in 0..59) {
+                    result.error("INVALID_ARGS", "Invalid hour or minute", null)
+                    return
+                }
+                result.success(scheduleAndroidDailyAlarm(hour, minute))
+            }
+
+            "cancelNativeDailyAlarm" -> {
+                cancelAndroidDailyAlarm()
+                result.success(null)
+            }
+
             else -> result.notImplemented()
         }
     }
@@ -327,6 +346,64 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun alarmPendingIntent(flags: Int): PendingIntent? {
+        val intent = Intent(applicationContext, RousegridAlarmReceiver::class.java).apply {
+            action = RousegridAlarmReceiver.ACTION_DAILY_ALARM
+        }
+        return PendingIntent.getBroadcast(
+            applicationContext,
+            DAILY_ALARM_REQ_CODE,
+            intent,
+            flags or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun scheduleAndroidDailyAlarm(hour: Int, minute: Int): Map<String, Boolean> {
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            ?: return mapOf("osScheduled" to false, "permissionDenied" to false)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+            return mapOf("osScheduled" to false, "permissionDenied" to true)
+        }
+
+        val now = Calendar.getInstance()
+        val next = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (!after(now)) {
+                add(Calendar.DAY_OF_MONTH, 1)
+            }
+        }
+
+        val pi = alarmPendingIntent(PendingIntent.FLAG_UPDATE_CURRENT)
+            ?: return mapOf("osScheduled" to false, "permissionDenied" to false)
+        val showIntent = PendingIntent.getActivity(
+            applicationContext,
+            DAILY_ALARM_REQ_CODE,
+            Intent(applicationContext, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        return try {
+            val clockInfo = AlarmManager.AlarmClockInfo(next.timeInMillis, showIntent)
+            am.setAlarmClock(clockInfo, pi)
+            mapOf("osScheduled" to true, "permissionDenied" to false)
+        } catch (_: SecurityException) {
+            mapOf("osScheduled" to false, "permissionDenied" to true)
+        } catch (_: Exception) {
+            mapOf("osScheduled" to false, "permissionDenied" to false)
+        }
+    }
+
+    private fun cancelAndroidDailyAlarm() {
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pi = alarmPendingIntent(PendingIntent.FLAG_NO_CREATE) ?: return
+        am.cancel(pi)
+        pi.cancel()
+    }
+
     private fun resolveVibrator(): Vibrator? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
@@ -392,5 +469,6 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL_NAME = "com.crispvanelabs.rousegrid/voice"
         private const val PREFS_NAME = "rousegrid_local_prefs"
+        private const val DAILY_ALARM_REQ_CODE = 8801
     }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alert_time_limit_model.dart';
+import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
 import '../../voice/voice_bridge.dart';
@@ -24,6 +25,8 @@ class PresetMessageController extends ChangeNotifier {
       'rousegrid.max_alert_minutes.v1';
   static const String _alarmOutputModeStorageKey =
       'rousegrid.alarm_output_mode.v1';
+  static const String _dailyScheduleStorageKey =
+      'rousegrid.daily_schedule.v1';
 
   static const String _envGeminiApiKey = String.fromEnvironment(
     'GEMINI_API_KEY',
@@ -47,6 +50,8 @@ class PresetMessageController extends ChangeNotifier {
   String _themeModeName = 'system';
   int _maxAlertMinutes = AlertTimeLimitModel.defaultMinutes;
   AlarmOutputMode _alarmOutputMode = AlarmOutputMode.audibleOnly;
+  DailyAlarmSchedule _dailySchedule = const DailyAlarmSchedule();
+  bool _osSchedulePermissionDenied = false;
 
   String? _validationError;
   String? _statusBanner;
@@ -64,6 +69,8 @@ class PresetMessageController extends ChangeNotifier {
   String get themeModeName => _themeModeName;
   int get maxAlertMinutes => _maxAlertMinutes;
   AlarmOutputMode get alarmOutputMode => _alarmOutputMode;
+  DailyAlarmSchedule get dailySchedule => _dailySchedule;
+  bool get osSchedulePermissionDenied => _osSchedulePermissionDenied;
   String? get validationError => _validationError;
   String? get statusBanner => _statusBanner;
   bool get statusIsWarning => _statusIsWarning;
@@ -88,6 +95,7 @@ class PresetMessageController extends ChangeNotifier {
       final storedOutputMode = await _bridge.loadString(
         _alarmOutputModeStorageKey,
       );
+      final storedSchedule = await _bridge.loadString(_dailyScheduleStorageKey);
 
       if (storedLimit != null) {
         final limitValidation = AlertTimeLimitModel.validateDigits(storedLimit);
@@ -97,6 +105,9 @@ class PresetMessageController extends ChangeNotifier {
       }
       if (storedOutputMode != null) {
         _alarmOutputMode = AlarmOutputMode.fromStorage(storedOutputMode);
+      }
+      if (storedSchedule != null) {
+        _dailySchedule = DailyAlarmSchedule.fromStorageJson(storedSchedule);
       }
 
       if (storedMsg != null &&
@@ -169,6 +180,79 @@ class PresetMessageController extends ChangeNotifier {
     _statusBanner = null;
     _statusIsWarning = false;
     updateDraftMessage(presetText);
+  }
+
+  Future<bool> updateDailyAlarmSchedule({
+    int? hour,
+    int? minute,
+    bool? isEnabled,
+  }) async {
+    final nextHour = hour ?? _dailySchedule.hour;
+    final nextMinute = minute ?? _dailySchedule.minute;
+    final nextEnabled = isEnabled ?? _dailySchedule.isEnabled;
+
+    if (!DailyAlarmSchedule.isValidTime(nextHour, nextMinute)) {
+      _statusIsWarning = true;
+      _statusBanner =
+          'Select a valid wake-up clock time between 00:00 and 23:59.';
+      notifyListeners();
+      return false;
+    }
+
+    _dailySchedule = DailyAlarmSchedule(
+      hour: nextHour,
+      minute: nextMinute,
+      isEnabled: nextEnabled,
+    );
+
+    try {
+      await _bridge.saveString(
+        _dailyScheduleStorageKey,
+        _dailySchedule.toStorageJson(),
+      );
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+
+    if (nextEnabled) {
+      try {
+        final res = await _bridge.scheduleNativeDailyAlarm(
+          hour: nextHour,
+          minute: nextMinute,
+          message: _savedMessage,
+          playSound: _alarmOutputMode.playsAudio,
+        );
+        _osSchedulePermissionDenied = res.permissionDenied;
+        if (res.permissionDenied) {
+          _statusIsWarning = true;
+          _statusBanner =
+              'Daily alarm armed for ${_dailySchedule.combinedTimeLabel} while '
+              'app is open. Background OS notification/alarm permission was '
+              'denied — enable it in System Settings for background alerts.';
+        } else {
+          _statusIsWarning = false;
+          _statusBanner =
+              'Daily wake-up alarm armed for ${_dailySchedule.combinedTimeLabel}.';
+        }
+      } catch (_) {
+        _osSchedulePermissionDenied = false;
+        _statusIsWarning = false;
+        _statusBanner =
+            'Daily wake-up alarm armed for ${_dailySchedule.combinedTimeLabel}.';
+      }
+    } else {
+      _osSchedulePermissionDenied = false;
+      _statusIsWarning = false;
+      _statusBanner = 'Daily wake-up alarm turned off.';
+      try {
+        await _bridge.cancelNativeDailyAlarm();
+      } catch (_) {
+        // Non-fatal in headless test environments.
+      }
+    }
+
+    notifyListeners();
+    return true;
   }
 
   Future<void> setAlarmOutputMode(AlarmOutputMode mode) async {

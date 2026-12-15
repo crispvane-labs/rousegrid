@@ -21,6 +21,17 @@ class VoicePlaybackOutcome {
   final String? statusNote;
 }
 
+/// Result of registering or updating an OS-level background daily alarm/notification.
+class NativeAlarmScheduleResult {
+  const NativeAlarmScheduleResult({
+    required this.osScheduled,
+    required this.permissionDenied,
+  });
+
+  final bool osScheduled;
+  final bool permissionDenied;
+}
+
 /// Abstract platform contract for local persistence, cached `.wav` storage,
 /// speaker playback (both immediate-return and await-completion), and
 /// on-device native female TTS.
@@ -49,6 +60,13 @@ abstract class VoicePlatformBridge {
   Future<void> triggerVibrationPulse();
   Future<void> stopVibration();
   Future<void> stopPlayback();
+  Future<NativeAlarmScheduleResult> scheduleNativeDailyAlarm({
+    required int hour,
+    required int minute,
+    required String message,
+    required bool playSound,
+  });
+  Future<void> cancelNativeDailyAlarm();
 }
 
 /// Production bridge communicating with Swift (`iOS`/`macOS`) and Kotlin (`Android`)
@@ -152,6 +170,33 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   @override
   Future<void> stopPlayback() async {
     await _channel.invokeMethod<void>('stopPlayback');
+  }
+
+  @override
+  Future<NativeAlarmScheduleResult> scheduleNativeDailyAlarm({
+    required int hour,
+    required int minute,
+    required String message,
+    required bool playSound,
+  }) async {
+    final map = await _channel.invokeMapMethod<String, dynamic>(
+      'scheduleNativeDailyAlarm',
+      {
+        'hour': hour,
+        'minute': minute,
+        'message': message,
+        'playSound': playSound,
+      },
+    );
+    return NativeAlarmScheduleResult(
+      osScheduled: (map?['osScheduled'] as bool?) ?? false,
+      permissionDenied: (map?['permissionDenied'] as bool?) ?? false,
+    );
+  }
+
+  @override
+  Future<void> cancelNativeDailyAlarm() async {
+    await _channel.invokeMethod<void>('cancelNativeDailyAlarm');
   }
 }
 

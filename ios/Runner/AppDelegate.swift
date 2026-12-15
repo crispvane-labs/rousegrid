@@ -2,6 +2,7 @@ import AudioToolbox
 import AVFoundation
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -183,6 +184,24 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       stopAllOutput()
       result(nil)
 
+    case "scheduleNativeDailyAlarm":
+      guard let hour = args["hour"] as? Int,
+            let minute = args["minute"] as? Int,
+            (0...23).contains(hour),
+            (0...59).contains(minute) else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Invalid hour or minute", details: nil))
+        return
+      }
+      let message = (args["message"] as? String) ?? "Wake-up action reminder"
+      let playSound = (args["playSound"] as? Bool) ?? true
+      scheduleDailyNotification(hour: hour, minute: minute, message: message, playSound: playSound, result: result)
+
+    case "cancelNativeDailyAlarm":
+      UNUserNotificationCenter.current().removePendingNotificationRequests(
+        withIdentifiers: ["rousegrid.daily_wakeup_alarm"]
+      )
+      result(nil)
+
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -214,6 +233,50 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     if let callback = pendingPlaybackCompletion {
       pendingPlaybackCompletion = nil
       callback(nil)
+    }
+  }
+
+  private func scheduleDailyNotification(
+    hour: Int,
+    minute: Int,
+    message: String,
+    playSound: Bool,
+    result: @escaping FlutterResult
+  ) {
+    let center = UNUserNotificationCenter.current()
+    center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+      if !granted {
+        DispatchQueue.main.async {
+          result(["osScheduled": false, "permissionDenied": true])
+        }
+        return
+      }
+      center.removePendingNotificationRequests(withIdentifiers: ["rousegrid.daily_wakeup_alarm"])
+
+      let content = UNMutableNotificationContent()
+      content.title = "Rousegrid Wake-Up Reminder"
+      content.body = message
+      if playSound {
+        content.sound = .default
+      }
+
+      var comps = DateComponents()
+      comps.hour = hour
+      comps.minute = minute
+      let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+      let req = UNNotificationRequest(
+        identifier: "rousegrid.daily_wakeup_alarm",
+        content: content,
+        trigger: trigger
+      )
+      center.add(req) { error in
+        DispatchQueue.main.async {
+          result([
+            "osScheduled": error == nil,
+            "permissionDenied": false,
+          ])
+        }
+      }
     }
   }
 

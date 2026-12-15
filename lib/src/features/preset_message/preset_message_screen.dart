@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../alarm/alarm_output_mode.dart';
+import '../../alarm/alarm_schedule_coordinator.dart';
 import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../voice/preset_message_model.dart';
@@ -14,10 +15,12 @@ class PresetMessageScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.alarmController,
+    this.scheduleCoordinator,
   });
 
   final PresetMessageController controller;
   final AlarmSequencerController? alarmController;
+  final AlarmScheduleCoordinator? scheduleCoordinator;
 
   @override
   State<PresetMessageScreen> createState() => _PresetMessageScreenState();
@@ -28,6 +31,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
   late final TextEditingController _apiKeyTextController;
   late final AlarmSequencerController _alarmController;
   late final bool _ownsAlarmController;
+  late final AlarmScheduleCoordinator _scheduleCoordinator;
+  late final bool _ownsScheduleCoordinator;
 
   @override
   void initState() {
@@ -47,8 +52,19 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
       );
       _ownsAlarmController = true;
     }
+    if (widget.scheduleCoordinator != null) {
+      _scheduleCoordinator = widget.scheduleCoordinator!;
+      _ownsScheduleCoordinator = false;
+    } else {
+      _scheduleCoordinator = AlarmScheduleCoordinator(
+        presetController: widget.controller,
+        alarmController: _alarmController,
+      );
+      _ownsScheduleCoordinator = true;
+    }
     widget.controller.addListener(_syncFromController);
     _alarmController.addListener(_onAlarmStateChanged);
+    _scheduleCoordinator.addListener(_onAlarmStateChanged);
   }
 
   void _onAlarmStateChanged() {
@@ -78,6 +94,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
   void dispose() {
     widget.controller.removeListener(_syncFromController);
     _alarmController.removeListener(_onAlarmStateChanged);
+    _scheduleCoordinator.removeListener(_onAlarmStateChanged);
+    if (_ownsScheduleCoordinator) {
+      _scheduleCoordinator.dispose();
+    }
     if (_ownsAlarmController) {
       _alarmController.dispose();
     }
@@ -385,6 +405,157 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
 
                   // Feature 2: Deterministic Wake-Up Alarm Loop & High-Contrast STOP Card
                   _buildAlarmSequencerCard(theme, colorScheme),
+                  const SizedBox(height: 14),
+
+                  // Feature 5: Daily Wake-Up Alarm Time Scheduler
+                  Card(
+                    key: const Key('daily_alarm_schedule_card'),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.schedule,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Daily Wake-Up Alarm',
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    Text(
+                                      ctrl.dailySchedule.combinedTimeLabel,
+                                      key: const Key(
+                                        'scheduled_time_display_text',
+                                      ),
+                                      style: theme.textTheme.headlineSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Semantics(
+                                toggled: ctrl.dailySchedule.isEnabled,
+                                label: 'Enable daily wake-up alarm',
+                                child: SizedBox(
+                                  width: 56,
+                                  height: 48,
+                                  child: Switch(
+                                    key: const Key('daily_alarm_enable_switch'),
+                                    value: ctrl.dailySchedule.isEnabled,
+                                    onChanged: alarm.isRinging
+                                        ? null
+                                        : (enabled) {
+                                            ctrl.updateDailyAlarmSchedule(
+                                              isEnabled: enabled,
+                                            );
+                                          },
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _scheduleCoordinator.countdownLabel,
+                            key: const Key('scheduled_countdown_text'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: ctrl.dailySchedule.isEnabled
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                              fontWeight: ctrl.dailySchedule.isEnabled
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                          if (ctrl.osSchedulePermissionDenied) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'OS background notification/alarm permission is '
+                              'turned off. Enable Notifications/Alarms in '
+                              'System Settings so alarms also trigger while '
+                              'backgrounded.',
+                              key: const Key('os_schedule_permission_warning'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              SizedBox(
+                                height: 48,
+                                child: OutlinedButton.icon(
+                                  key: const Key('pick_wake_up_time_button'),
+                                  onPressed: alarm.isRinging
+                                      ? null
+                                      : () async {
+                                          final picked = await showTimePicker(
+                                            context: context,
+                                            initialTime: TimeOfDay(
+                                              hour: ctrl.dailySchedule.hour,
+                                              minute: ctrl.dailySchedule.minute,
+                                            ),
+                                          );
+                                          if (picked != null) {
+                                            await ctrl.updateDailyAlarmSchedule(
+                                              hour: picked.hour,
+                                              minute: picked.minute,
+                                              isEnabled: true,
+                                            );
+                                          }
+                                        },
+                                  icon: const Icon(Icons.access_time),
+                                  label: const Text('Set Wake-Up Time'),
+                                ),
+                              ),
+                              SizedBox(
+                                height: 48,
+                                child: FilledButton.tonalIcon(
+                                  key: const Key('quick_arm_next_minute_button'),
+                                  onPressed: alarm.isRinging
+                                      ? null
+                                      : () {
+                                          final nextMin = DateTime.now().add(
+                                            const Duration(minutes: 1),
+                                          );
+                                          ctrl.updateDailyAlarmSchedule(
+                                            hour: nextMin.hour,
+                                            minute: nextMin.minute,
+                                            isEnabled: true,
+                                          );
+                                        },
+                                  icon: const Icon(Icons.bolt),
+                                  label: const Text('Arm +1 Min (Quick Test)'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 14),
 
                   // Feature 3: Maximum Alert Time Limit via In-App Number Pad (Default: 30 mins)

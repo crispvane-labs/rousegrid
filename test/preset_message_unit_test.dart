@@ -19,6 +19,9 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   int playedWavBytesCount = 0;
   int vibrationPulseCalls = 0;
   int stopVibrationCalls = 0;
+  int scheduleNativeCalls = 0;
+  int cancelNativeCalls = 0;
+  bool simulateSchedulePermissionDenied = false;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
@@ -104,6 +107,27 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   Future<void> stopPlayback() async {
     stopCalls++;
     eventTrace.add('stopPlayback');
+  }
+
+  @override
+  Future<NativeAlarmScheduleResult> scheduleNativeDailyAlarm({
+    required int hour,
+    required int minute,
+    required String message,
+    required bool playSound,
+  }) async {
+    scheduleNativeCalls++;
+    eventTrace.add('scheduleNative:$hour:$minute:sound=$playSound');
+    return NativeAlarmScheduleResult(
+      osScheduled: !simulateSchedulePermissionDenied,
+      permissionDenied: simulateSchedulePermissionDenied,
+    );
+  }
+
+  @override
+  Future<void> cancelNativeDailyAlarm() async {
+    cancelNativeCalls++;
+    eventTrace.add('cancelNative');
   }
 }
 
