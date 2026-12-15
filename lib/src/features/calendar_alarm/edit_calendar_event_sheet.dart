@@ -1,0 +1,1681 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../alarm/daily_alarm_schedule_model.dart';
+import '../../alarm/device_timezone_info.dart';
+import '../../nlp/diemleaf_time_nlp.dart';
+import '../../theme/rousegrid_monochrome_theme.dart';
+import 'diemleaf_date_time_dialogs.dart';
+
+class CalendarEventAlarmEditResult {
+  const CalendarEventAlarmEditResult({
+    required this.deleted,
+    this.schedule,
+    this.alertChoice,
+    this.recognizedDurationMinutes,
+  });
+
+  final bool deleted;
+  final DailyAlarmSchedule? schedule;
+  final DiemleafAlarmAlertChoice? alertChoice;
+  final int? recognizedDurationMinutes;
+}
+
+const Color _diemleafYellowStarColor = Color(0xFFFFC107);
+
+const List<MapEntry<int, String>> _weekRowDays = <MapEntry<int, String>>[
+  MapEntry(DateTime.sunday, 'S'),
+  MapEntry(DateTime.monday, 'M'),
+  MapEntry(DateTime.tuesday, 'T'),
+  MapEntry(DateTime.wednesday, 'W'),
+  MapEntry(DateTime.thursday, 'T'),
+  MapEntry(DateTime.friday, 'F'),
+  MapEntry(DateTime.saturday, 'S'),
+];
+
+const List<MapEntry<int, String>> _monthLabels = <MapEntry<int, String>>[
+  MapEntry(1, 'Jan'),
+  MapEntry(2, 'Feb'),
+  MapEntry(3, 'Mar'),
+  MapEntry(4, 'Apr'),
+  MapEntry(5, 'May'),
+  MapEntry(6, 'Jun'),
+  MapEntry(7, 'Jul'),
+  MapEntry(8, 'Aug'),
+  MapEntry(9, 'Sept'),
+  MapEntry(10, 'Oct'),
+  MapEntry(11, 'Nov'),
+  MapEntry(12, 'Dec'),
+];
+
+const List<String> _commonIanaZones = <String>[
+  'Australia/Melbourne',
+  'Australia/Sydney',
+  'Australia/Brisbane',
+  'Australia/Adelaide',
+  'Australia/Perth',
+  'Pacific/Auckland',
+  'Asia/Tokyo',
+  'Asia/Seoul',
+  'Asia/Shanghai',
+  'Asia/Hong_Kong',
+  'Asia/Taipei',
+  'Asia/Singapore',
+  'Asia/Kolkata',
+  'Asia/Dubai',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Europe/Zurich',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Toronto',
+  'America/Vancouver',
+  'America/Sao_Paulo',
+  'UTC',
+];
+
+Future<CalendarEventAlarmEditResult?> showDiemleafEditCalendarEventSheet({
+  required BuildContext context,
+  required DailyAlarmSchedule initialSchedule,
+  required DiemleafAlarmAlertChoice initialAlertChoice,
+  required DeviceTimeZoneInfo deviceTimeZoneInfo,
+  required List<String> allKnownTags,
+}) {
+  return showModalBottomSheet<CalendarEventAlarmEditResult>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      side: BorderSide(
+        color: Theme.of(context).colorScheme.outline,
+        width: 1.0,
+      ),
+    ),
+    builder: (sheetContext) {
+      return FractionallySizedBox(
+        heightFactor: 0.94,
+        child: _DiemleafCalendarEventEditorSheet(
+          initialSchedule: initialSchedule,
+          initialAlertChoice: initialAlertChoice,
+          deviceTimeZoneInfo: deviceTimeZoneInfo,
+          allKnownTags: allKnownTags,
+        ),
+      );
+    },
+  );
+}
+
+class _DiemleafCalendarEventEditorSheet extends StatefulWidget {
+  const _DiemleafCalendarEventEditorSheet({
+    required this.initialSchedule,
+    required this.initialAlertChoice,
+    required this.deviceTimeZoneInfo,
+    required this.allKnownTags,
+  });
+
+  final DailyAlarmSchedule initialSchedule;
+  final DiemleafAlarmAlertChoice initialAlertChoice;
+  final DeviceTimeZoneInfo deviceTimeZoneInfo;
+  final List<String> allKnownTags;
+
+  @override
+  State<_DiemleafCalendarEventEditorSheet> createState() =>
+      _DiemleafCalendarEventEditorSheetState();
+}
+
+class _DiemleafCalendarEventEditorSheetState
+    extends State<_DiemleafCalendarEventEditorSheet> {
+  late bool _isPinned;
+  late final TextEditingController _titleController;
+  late DateTime _startDate;
+  late TimeOfDay _startTime;
+  late final TextEditingController _durationController;
+  int? _recognizedDurationMinutes;
+  late DateTime _endDate;
+  late TimeOfDay _endTime;
+  String? _selectedZoneId;
+
+  late AlarmRepeatPreset _repeatPreset;
+  late final TextEditingController _customIntervalController;
+  late AlarmCustomUnit _customUnit;
+  late Set<int> _customWeekDays;
+  late AlarmMonthlySubMode _monthlySubMode;
+  late Set<int> _customMonthDays;
+  late Set<int> _customYearMonths;
+  late bool _yearlyUseOrdinal;
+  late AlarmOrdinalPosition _ordinalPosition;
+  late AlarmRelativeDayUnit _relativeDayUnit;
+  late AlarmRepeatEndMode _endMode;
+  late DateTime _endUntilDate;
+  late final TextEditingController _endOccurrencesController;
+
+  late DiemleafAlarmAlertChoice _alertChoice;
+  late List<String> _tags;
+  late final TextEditingController _newTagController;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.initialSchedule;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    _isPinned = s.isPinned;
+    _titleController = TextEditingController(text: s.effectiveTitle);
+    _startDate = DailyAlarmSchedule.parseIsoDate(s.startDateIso) ?? today;
+    _startTime = TimeOfDay(hour: s.hour, minute: s.minute);
+    _durationController = TextEditingController();
+    _recognizedDurationMinutes = null;
+
+    final defaultEndDt = DateTime(
+      _startDate.year,
+      _startDate.month,
+      _startDate.day,
+      _startTime.hour,
+      _startTime.minute,
+    ).add(const Duration(minutes: 30));
+    _endDate =
+        DailyAlarmSchedule.parseIsoDate(s.endDateIso) ??
+        DateTime(defaultEndDt.year, defaultEndDt.month, defaultEndDt.day);
+    _endTime = DailyAlarmSchedule.isValidTime(s.endHour, s.endMinute)
+        ? TimeOfDay(hour: s.endHour, minute: s.endMinute)
+        : TimeOfDay(hour: defaultEndDt.hour, minute: defaultEndDt.minute);
+    _selectedZoneId = s.zoneId;
+
+    _repeatPreset = s.repeatPreset;
+    _customIntervalController = TextEditingController(
+      text: s.customInterval.toString(),
+    );
+    _customUnit = s.customUnit;
+    _customWeekDays = s.customWeekDays.isEmpty
+        ? <int>{_startDate.weekday}
+        : Set<int>.from(s.customWeekDays);
+    _monthlySubMode = s.monthlySubMode;
+    _customMonthDays = s.customMonthDays.isEmpty
+        ? <int>{_startDate.day}
+        : Set<int>.from(s.customMonthDays);
+    _customYearMonths = s.customYearMonths.isEmpty
+        ? <int>{_startDate.month}
+        : Set<int>.from(s.customYearMonths);
+    _yearlyUseOrdinal = s.yearlyUseOrdinal;
+    _ordinalPosition = s.ordinalPosition;
+    _relativeDayUnit = s.relativeDayUnit;
+    _endMode = s.endMode;
+    _endUntilDate =
+        DailyAlarmSchedule.parseIsoDate(s.endUntilDateIso) ??
+        DateTime(_startDate.year, _startDate.month + 3, _startDate.day);
+    _endOccurrencesController = TextEditingController(
+      text: s.endOccurrences.toString(),
+    );
+
+    _alertChoice = widget.initialAlertChoice;
+    _tags = List<String>.from(s.tags);
+    _newTagController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _durationController.dispose();
+    _customIntervalController.dispose();
+    _endOccurrencesController.dispose();
+    _newTagController.dispose();
+    super.dispose();
+  }
+
+  static String _formatTimeLabel(TimeOfDay t) {
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    final period = t.hour >= 12 ? 'PM' : 'AM';
+    final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    return '$hh:$mm ($h12:$mm $period)';
+  }
+
+  void _recalculateEndFromStart() {
+    final startDt = DateTime(
+      _startDate.year,
+      _startDate.month,
+      _startDate.day,
+      _startTime.hour,
+      _startTime.minute,
+    );
+    if (_recognizedDurationMinutes != null) {
+      final nextEnd = startDt.add(
+        Duration(minutes: _recognizedDurationMinutes!),
+      );
+      _endDate = DateTime(nextEnd.year, nextEnd.month, nextEnd.day);
+      _endTime = TimeOfDay(hour: nextEnd.hour, minute: nextEnd.minute);
+      return;
+    }
+    final curEnd = DateTime(
+      _endDate.year,
+      _endDate.month,
+      _endDate.day,
+      _endTime.hour,
+      _endTime.minute,
+    );
+    if (!curEnd.isAfter(startDt)) {
+      final bumped = startDt.add(const Duration(minutes: 30));
+      _endDate = DateTime(bumped.year, bumped.month, bumped.day);
+      _endTime = TimeOfDay(hour: bumped.hour, minute: bumped.minute);
+    }
+  }
+
+  void _onDurationChanged(String raw) {
+    final filtered = PlainEnglishDurationParser.filterPlainEnglishInput(raw);
+    if (filtered != raw) {
+      _durationController.value = TextEditingValue(
+        text: filtered,
+        selection: TextSelection.collapsed(offset: filtered.length),
+      );
+    }
+    final mins = PlainEnglishDurationParser.parseMinutes(filtered);
+    setState(() {
+      _recognizedDurationMinutes = mins;
+      if (mins != null) {
+        final startDt = DateTime(
+          _startDate.year,
+          _startDate.month,
+          _startDate.day,
+          _startTime.hour,
+          _startTime.minute,
+        );
+        final endDt = startDt.add(Duration(minutes: mins));
+        _endDate = DateTime(endDt.year, endDt.month, endDt.day);
+        _endTime = TimeOfDay(hour: endDt.hour, minute: endDt.minute);
+      }
+      _errorMessage = null;
+    });
+  }
+
+  String _zoneDisplayLabel() {
+    final dev = widget.deviceTimeZoneInfo;
+    if (_selectedZoneId == null || _selectedZoneId == dev.zoneId) {
+      return dev.diemleafZoneDescription;
+    }
+    return '$_selectedZoneId (synced via local wall-clock)';
+  }
+
+  Future<void> _openZonePickerDialog() async {
+    final searchCtrl = TextEditingController();
+    final devZone = widget.deviceTimeZoneInfo.zoneId;
+    final zonePool = <String>{
+      if (devZone.isNotEmpty) devZone,
+      ..._commonIanaZones,
+    }.toList()..sort();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final q = searchCtrl.text.trim().toLowerCase();
+            final filtered = q.isEmpty
+                ? zonePool
+                : zonePool
+                      .where((z) => z.toLowerCase().contains(q))
+                      .toList();
+            final theme = Theme.of(ctx);
+            final isLight = theme.brightness == Brightness.light;
+            return AlertDialog(
+              key: const Key('diemleaf_timezone_picker_dialog'),
+              title: const Text('Select Region / Time Zone'),
+              content: SizedBox(
+                width: 340,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: OutlinedButton(
+                        key: const Key('diemleaf_sync_device_zone_button'),
+                        onPressed: () {
+                          setState(() => _selectedZoneId = null);
+                          Navigator.of(dialogCtx).pop();
+                        },
+                        child: Text('Sync with Device Clock ($devZone)'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('diemleaf_zone_search_textfield'),
+                      controller: searchCtrl,
+                      onChanged: (_) => setDialogState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Search city or region',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 220,
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (itemCtx, idx) {
+                          final z = filtered[idx];
+                          final activeZone = _selectedZoneId ?? devZone;
+                          final isCurrent = z == activeZone;
+                          final states = <WidgetState>{
+                            if (isCurrent) WidgetState.selected,
+                          };
+                          final bg =
+                              RousegridMonochromeTheme.resolveDynamicButtonContainer(
+                                isLight: isLight,
+                                states: states,
+                              );
+                          final fg =
+                              RousegridMonochromeTheme.resolveDynamicButtonForeground(
+                                isLight: isLight,
+                                states: states,
+                              );
+                          return InkWell(
+                            key: Key('diemleaf_zone_option_$z'),
+                            onTap: () {
+                              setState(
+                                () => _selectedZoneId = z == devZone ? null : z,
+                              );
+                              Navigator.of(dialogCtx).pop();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
+                              color: bg,
+                              child: Text(
+                                isCurrent ? '✓ $z' : z,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: fg,
+                                  fontWeight: isCurrent
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    searchCtrl.dispose();
+  }
+
+  void _addTagFromInput() {
+    final cleaned = _newTagController.text
+        .trim()
+        .replaceFirst(RegExp(r'^#+'), '')
+        .replaceAll(RegExp(r'\s+'), '_');
+    if (cleaned.isEmpty) return;
+    setState(() {
+      if (!_tags.contains(cleaned)) {
+        _tags.add(cleaned);
+      }
+      _newTagController.clear();
+    });
+  }
+
+  void _toggleTag(String tag) {
+    setState(() {
+      if (_tags.contains(tag)) {
+        _tags.remove(tag);
+      } else {
+        _tags.add(tag);
+      }
+    });
+  }
+
+  void _handleSave() {
+    final cleanTitle = _titleController.text.trim().isEmpty
+        ? DailyAlarmSchedule.defaultTitle
+        : _titleController.text.trim();
+
+    final startDt = DateTime(
+      _startDate.year,
+      _startDate.month,
+      _startDate.day,
+      _startTime.hour,
+      _startTime.minute,
+    );
+    final endDt = DateTime(
+      _endDate.year,
+      _endDate.month,
+      _endDate.day,
+      _endTime.hour,
+      _endTime.minute,
+    );
+    if (endDt.isBefore(startDt)) {
+      setState(() {
+        _errorMessage = 'End date & time cannot be earlier than Start date & time.';
+      });
+      return;
+    }
+
+    int resolvedInterval = 1;
+    if (_repeatPreset == AlarmRepeatPreset.custom) {
+      final parsedInt = EnglishNumberWordNormalizer.parseNumberOrWords(
+        _customIntervalController.text,
+      );
+      if (parsedInt == null || parsedInt < 1 || parsedInt > 999) {
+        setState(() {
+          _errorMessage =
+              'Enter a custom repeat interval between 1 and 999 (digits or English words).';
+        });
+        return;
+      }
+      resolvedInterval = parsedInt;
+    }
+
+    int resolvedOccurrences = 5;
+    if (_repeatPreset != AlarmRepeatPreset.none &&
+        _endMode == AlarmRepeatEndMode.afterOccurrences) {
+      final parsedOcc = EnglishNumberWordNormalizer.parseNumberOrWords(
+        _endOccurrencesController.text,
+      );
+      if (parsedOcc == null ||
+          parsedOcc < 1 ||
+          parsedOcc > DailyAlarmSchedule.maxUserOccurrenceCount) {
+        setState(() {
+          _errorMessage =
+              'Occurrences must be between 1 and ${DailyAlarmSchedule.maxUserOccurrenceCount} (digits or English words).';
+        });
+        return;
+      }
+      resolvedOccurrences = parsedOcc;
+    }
+
+    final updated = DailyAlarmSchedule(
+      hour: _startTime.hour,
+      minute: _startTime.minute,
+      isEnabled: _alertChoice.armsAlarm,
+      title: cleanTitle,
+      isPinned: _isPinned,
+      startDateIso: DailyAlarmSchedule.formatIsoDate(_startDate),
+      endDateIso: DailyAlarmSchedule.formatIsoDate(_endDate),
+      endHour: _endTime.hour,
+      endMinute: _endTime.minute,
+      zoneId: _selectedZoneId,
+      repeatPreset: _repeatPreset,
+      customInterval: resolvedInterval,
+      customUnit: _customUnit,
+      customWeekDays: (_customWeekDays.toList()..sort()),
+      monthlySubMode: _monthlySubMode,
+      customMonthDays: (_customMonthDays.toList()..sort()),
+      customYearMonths: (_customYearMonths.toList()..sort()),
+      yearlyUseOrdinal: _yearlyUseOrdinal,
+      ordinalPosition: _ordinalPosition,
+      relativeDayUnit: _relativeDayUnit,
+      endMode: _endMode,
+      endUntilDateIso: _endMode == AlarmRepeatEndMode.onDate
+          ? DailyAlarmSchedule.formatIsoDate(_endUntilDate)
+          : null,
+      endOccurrences: resolvedOccurrences,
+      tags: List<String>.unmodifiable(_tags),
+    );
+
+    Navigator.of(context).pop(
+      CalendarEventAlarmEditResult(
+        deleted: false,
+        schedule: updated,
+        alertChoice: _alertChoice,
+        recognizedDurationMinutes: _recognizedDurationMinutes,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
+    final colorScheme = theme.colorScheme;
+    final combinedTagPool = <String>{
+      ..._tags,
+      ...widget.allKnownTags,
+    }.toList();
+
+    final parsedInterval =
+        EnglishNumberWordNormalizer.parseNumberOrWords(
+          _customIntervalController.text,
+        ) ??
+        1;
+    final parsedOccurrences = EnglishNumberWordNormalizer.parseNumberOrWords(
+      _endOccurrencesController.text,
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        key: const Key('edit_calendar_event_scroll_view'),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header: "Edit Calendar Event" + Close button
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Edit Calendar Event',
+                      key: const Key('edit_calendar_event_header_text'),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: IconButton(
+                    key: const Key('close_edit_calendar_event_button'),
+                    tooltip: 'Close editor',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 'Pinned' button above "Edit event title" row -> turns into yellow star when pinned
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: OutlinedButton(
+                  key: const Key('calendar_event_pinned_button'),
+                  onPressed: () => setState(() => _isPinned = !_isPinned),
+                  child: _isPinned
+                      ? Semantics(
+                          label: 'Pinned (yellow star)',
+                          child: const Icon(
+                            Icons.star,
+                            key: Key('calendar_event_pinned_star_icon'),
+                            color: _diemleafYellowStarColor,
+                            size: 28,
+                          ),
+                        )
+                      : const Text('Pinned'),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // 1. Edit event title
+            TextField(
+              key: const Key('calendar_event_title_textfield'),
+              controller: _titleController,
+              onChanged: (_) {
+                if (_errorMessage != null) {
+                  setState(() => _errorMessage = null);
+                }
+              },
+              decoration: const InputDecoration(
+                labelText: 'Edit event title',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 2a. Start Date & 2b. Start Time
+            Text(
+              'Start',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton.icon(
+                      key: const Key('calendar_event_start_date_button'),
+                      onPressed: () async {
+                        final picked = await showDiemleafDatePickerDialog(
+                          context: context,
+                          initialDate: _startDate,
+                        );
+                        if (picked != null && mounted) {
+                          setState(() {
+                            _startDate = picked;
+                            _recalculateEndFromStart();
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                      label: Text(
+                        DailyAlarmSchedule.formatMediumDate(_startDate),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton.icon(
+                      key: const Key('calendar_event_start_time_button'),
+                      onPressed: () async {
+                        final picked = await showDiemleafSetTimeDialog(
+                          context: context,
+                          initialTime: _startTime,
+                        );
+                        if (picked != null && mounted) {
+                          setState(() {
+                            _startTime = picked;
+                            _recalculateEndFromStart();
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.access_time_outlined, size: 18),
+                      label: Text(
+                        _formatTimeLabel(_startTime),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Duration: empty textbox accepting plain English words only -> auto-updates End Date/Time
+            TextField(
+              key: const Key('calendar_event_duration_textfield'),
+              controller: _durationController,
+              onChanged: _onDurationChanged,
+              decoration: InputDecoration(
+                labelText: 'Duration (plain English words)',
+                hintText: 'e.g. one hour, forty five minutes',
+                helperText: _recognizedDurationMinutes != null
+                    ? 'Auto-updated end date/time (+$_recognizedDurationMinutes minutes)'
+                    : 'Type duration in English words to auto-calculate end date & time',
+                helperMaxLines: 2,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 4a. End Date & 4b. End Time
+            Text(
+              'End',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton.icon(
+                      key: const Key('calendar_event_end_date_button'),
+                      onPressed: () async {
+                        final picked = await showDiemleafDatePickerDialog(
+                          context: context,
+                          initialDate: _endDate,
+                        );
+                        if (picked != null && mounted) {
+                          setState(() {
+                            _endDate = picked;
+                            _errorMessage = null;
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                      label: Text(
+                        DailyAlarmSchedule.formatMediumDate(_endDate),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton.icon(
+                      key: const Key('calendar_event_end_time_button'),
+                      onPressed: () async {
+                        final picked = await showDiemleafSetTimeDialog(
+                          context: context,
+                          initialTime: _endTime,
+                        );
+                        if (picked != null && mounted) {
+                          setState(() {
+                            _endTime = picked;
+                            _errorMessage = null;
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.access_time_outlined, size: 18),
+                      label: Text(
+                        _formatTimeLabel(_endTime),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // 5. Region / Time Zone
+            Text(
+              'Region / Time Zone',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: OutlinedButton(
+                key: const Key('calendar_event_timezone_button'),
+                onPressed: _openZonePickerDialog,
+                child: Row(
+                  children: [
+                    const Icon(Icons.public, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_zoneDisplayLabel())),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 6. Repeat
+            Text(
+              'Repeat',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            _DiemleafDropdownButton<AlarmRepeatPreset>(
+              buttonKey: const Key('calendar_event_repeat_dropdown'),
+              selectedLabel: _repeatPreset.label,
+              options: AlarmRepeatPreset.values,
+              optionLabel: (p) => p.label,
+              onSelect: (picked) => setState(() => _repeatPreset = picked),
+            ),
+
+            if (_repeatPreset != AlarmRepeatPreset.none) ...[
+              const SizedBox(height: 12),
+              Card(
+                key: const Key('calendar_event_repeat_config_card'),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: colorScheme.outline, width: 1.0),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_repeatPreset == AlarmRepeatPreset.custom) ...[
+                        Text(
+                          'Repeats every',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 110,
+                              child: TextField(
+                                key: const Key(
+                                  'calendar_event_custom_interval_textfield',
+                                ),
+                                controller: _customIntervalController,
+                                onChanged: (_) => setState(() {}),
+                                decoration: const InputDecoration(
+                                  hintText: '1 or two',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _DiemleafDropdownButton<AlarmCustomUnit>(
+                                buttonKey: const Key(
+                                  'calendar_event_custom_unit_dropdown',
+                                ),
+                                selectedLabel: parsedInterval == 1
+                                    ? _customUnit.singular
+                                    : _customUnit.plural,
+                                options: AlarmCustomUnit.values,
+                                optionLabel: (u) => parsedInterval == 1
+                                    ? u.singular
+                                    : u.plural,
+                                onSelect: (u) =>
+                                    setState(() => _customUnit = u),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Weekly sub-feature: S M T W T F S spaced rounded-corner cubes
+                        if (_customUnit == AlarmCustomUnit.week)
+                          Row(
+                            children: [
+                              for (int i = 0; i < _weekRowDays.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 6),
+                                Expanded(
+                                  child: Builder(
+                                    builder: (context) {
+                                      final entry = _weekRowDays[i];
+                                      final selected = _customWeekDays.contains(
+                                        entry.key,
+                                      );
+                                      return _MonochromeSelectableCube(
+                                        cubeKey: Key(
+                                          'calendar_event_weekday_cube_${entry.key}',
+                                        ),
+                                        label: entry.value,
+                                        selected: selected,
+                                        isLight: isLight,
+                                        height: 44,
+                                        onTap: () {
+                                          setState(() {
+                                            if (selected &&
+                                                _customWeekDays.length > 1) {
+                                              _customWeekDays.remove(entry.key);
+                                            } else {
+                                              _customWeekDays.add(entry.key);
+                                            }
+                                          });
+                                        },
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+
+                        // Monthly sub-feature: Calendar dates (1..31) or Relative weekday
+                        if (_customUnit == AlarmCustomUnit.month) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MonochromeSelectableButton(
+                                  buttonKey: const Key(
+                                    'calendar_event_monthly_dates_chip',
+                                  ),
+                                  label: 'Calendar dates',
+                                  selected:
+                                      _monthlySubMode ==
+                                      AlarmMonthlySubMode.eachDayNumbers,
+                                  isLight: isLight,
+                                  onTap: () => setState(() {
+                                    _monthlySubMode =
+                                        AlarmMonthlySubMode.eachDayNumbers;
+                                  }),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _MonochromeSelectableButton(
+                                  buttonKey: const Key(
+                                    'calendar_event_monthly_ordinal_chip',
+                                  ),
+                                  label: 'Relative weekday',
+                                  selected:
+                                      _monthlySubMode ==
+                                      AlarmMonthlySubMode.onTheOrdinal,
+                                  isLight: isLight,
+                                  onTap: () => setState(() {
+                                    _monthlySubMode =
+                                        AlarmMonthlySubMode.onTheOrdinal;
+                                  }),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (_monthlySubMode ==
+                              AlarmMonthlySubMode.eachDayNumbers)
+                            Column(
+                              children: [
+                                for (int r = 0; r < 5; r++)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Row(
+                                      children: [
+                                        for (int c = 0; c < 7; c++) ...[
+                                          if (c > 0) const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Builder(
+                                              builder: (context) {
+                                                final d = r * 7 + c + 1;
+                                                if (d > 31) {
+                                                  return const SizedBox(
+                                                    height: 38,
+                                                  );
+                                                }
+                                                final sel = _customMonthDays
+                                                    .contains(d);
+                                                return _MonochromeSelectableCube(
+                                                  cubeKey: Key(
+                                                    'calendar_event_monthday_$d',
+                                                  ),
+                                                  label: '$d',
+                                                  selected: sel,
+                                                  isLight: isLight,
+                                                  height: 38,
+                                                  onTap: () {
+                                                    setState(() {
+                                                      if (sel &&
+                                                          _customMonthDays
+                                                                  .length >
+                                                              1) {
+                                                        _customMonthDays.remove(
+                                                          d,
+                                                        );
+                                                      } else {
+                                                        _customMonthDays.add(d);
+                                                      }
+                                                    });
+                                                  },
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            )
+                          else
+                            _buildOrdinalPatternRow(),
+                        ],
+
+                        // Yearly sub-feature: Active months Jan..Dec + optional relative weekday
+                        if (_customUnit == AlarmCustomUnit.year) ...[
+                          Text(
+                            'Active months',
+                            style: theme.textTheme.labelMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          for (int r = 0; r < 4; r++)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                children: [
+                                  for (int c = 0; c < 3; c++) ...[
+                                    if (c > 0) const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Builder(
+                                        builder: (context) {
+                                          final mEntry =
+                                              _monthLabels[r * 3 + c];
+                                          final sel = _customYearMonths
+                                              .contains(mEntry.key);
+                                          return _MonochromeSelectableCube(
+                                            cubeKey: Key(
+                                              'calendar_event_yearmonth_${mEntry.key}',
+                                            ),
+                                            label: sel
+                                                ? '✓ ${mEntry.value}'
+                                                : mEntry.value,
+                                            selected: sel,
+                                            isLight: isLight,
+                                            height: 42,
+                                            onTap: () {
+                                              setState(() {
+                                                if (sel &&
+                                                    _customYearMonths.length >
+                                                        1) {
+                                                  _customYearMonths.remove(
+                                                    mEntry.key,
+                                                  );
+                                                } else {
+                                                  _customYearMonths.add(
+                                                    mEntry.key,
+                                                  );
+                                                }
+                                              });
+                                            },
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Use relative weekday pattern'),
+                            value: _yearlyUseOrdinal,
+                            onChanged: (v) =>
+                                setState(() => _yearlyUseOrdinal = v),
+                          ),
+                          if (_yearlyUseOrdinal) _buildOrdinalPatternRow(),
+                        ],
+                        const Divider(height: 22),
+                      ],
+
+                      // Ends: Never | On <date> | After <Z> occurrences
+                      Text(
+                        'Ends',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      InkWell(
+                        key: const Key('calendar_event_ends_never_row'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => setState(
+                          () => _endMode = AlarmRepeatEndMode.never,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Semantics(
+                            inMutuallyExclusiveGroup: true,
+                            selected: _endMode == AlarmRepeatEndMode.never,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _endMode == AlarmRepeatEndMode.never
+                                      ? Icons.radio_button_checked
+                                      : Icons.radio_button_unchecked,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text('Never'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(
+                              () => _endMode = AlarmRepeatEndMode.onDate,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Semantics(
+                                inMutuallyExclusiveGroup: true,
+                                selected: _endMode == AlarmRepeatEndMode.onDate,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _endMode == AlarmRepeatEndMode.onDate
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_unchecked,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Text('On'),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            child: OutlinedButton.icon(
+                              key: const Key(
+                                'calendar_event_ends_on_date_button',
+                              ),
+                              onPressed: () async {
+                                setState(
+                                  () => _endMode = AlarmRepeatEndMode.onDate,
+                                );
+                                final picked =
+                                    await showDiemleafDatePickerDialog(
+                                      context: context,
+                                      initialDate: _endUntilDate,
+                                    );
+                                if (picked != null && mounted) {
+                                  setState(() => _endUntilDate = picked);
+                                }
+                              },
+                              icon: const Icon(
+                                Icons.calendar_month_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                DailyAlarmSchedule.formatMediumDate(
+                                  _endUntilDate,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(
+                              () => _endMode =
+                                  AlarmRepeatEndMode.afterOccurrences,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Semantics(
+                                inMutuallyExclusiveGroup: true,
+                                selected:
+                                    _endMode ==
+                                    AlarmRepeatEndMode.afterOccurrences,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _endMode ==
+                                              AlarmRepeatEndMode
+                                                  .afterOccurrences
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_unchecked,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Text('After'),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 120,
+                            child: TextField(
+                              key: const Key(
+                                'calendar_event_occurrences_textfield',
+                              ),
+                              controller: _endOccurrencesController,
+                              onTap: () => setState(
+                                () => _endMode =
+                                    AlarmRepeatEndMode.afterOccurrences,
+                              ),
+                              onChanged: (_) => setState(() {
+                                _endMode = AlarmRepeatEndMode.afterOccurrences;
+                              }),
+                              decoration: const InputDecoration(
+                                hintText: '5 or five',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                          const Text('occurrences'),
+                        ],
+                      ),
+                      if (_endMode == AlarmRepeatEndMode.afterOccurrences) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          parsedOccurrences == null
+                              ? 'Enter a number or English word (1–${DailyAlarmSchedule.maxUserOccurrenceCount}, e.g. 5 or five)'
+                              : (parsedOccurrences < 1 ||
+                                        parsedOccurrences >
+                                            DailyAlarmSchedule
+                                                .maxUserOccurrenceCount
+                                    ? 'Limit: must be between 1 and ${DailyAlarmSchedule.maxUserOccurrenceCount} occurrences'
+                                    : 'Stops strictly after $parsedOccurrences ${parsedOccurrences == 1 ? 'occurrence' : 'occurrences'}'),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color:
+                                (parsedOccurrences != null &&
+                                    parsedOccurrences >= 1 &&
+                                    parsedOccurrences <=
+                                        DailyAlarmSchedule
+                                            .maxUserOccurrenceCount)
+                                ? colorScheme.onSurface
+                                : colorScheme.error,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+
+            // 7. Alerts (Diemleaf 4-button high-contrast selector)
+            Text(
+              'Alerts',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final choice in DiemleafAlarmAlertChoice.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _MonochromeSelectableButton(
+                  buttonKey: Key(
+                    'calendar_event_alert_${choice.storageKey.toLowerCase()}',
+                  ),
+                  label: choice.label,
+                  selected: _alertChoice == choice,
+                  isLight: isLight,
+                  alignStart: true,
+                  onTap: () => setState(() => _alertChoice = choice),
+                ),
+              ),
+            const SizedBox(height: 10),
+
+            // 8. Tags System
+            Text(
+              'Tags',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('calendar_event_new_tag_textfield'),
+                    controller: _newTagController,
+                    onSubmitted: (_) => _addTagFromInput(),
+                    decoration: const InputDecoration(
+                      labelText: 'Add tag (e.g. morning, water)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton(
+                    key: const Key('calendar_event_add_tag_button'),
+                    onPressed: _addTagFromInput,
+                    child: const Text('Add'),
+                  ),
+                ),
+              ],
+            ),
+            if (combinedTagPool.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final tag in combinedTagPool)
+                    Builder(
+                      builder: (context) {
+                        final isSelected = _tags.contains(tag);
+                        return _MonochromeSelectableButton(
+                          buttonKey: Key('calendar_event_tag_chip_$tag'),
+                          label: isSelected ? '✓ #$tag' : '#$tag',
+                          selected: isSelected,
+                          isLight: isLight,
+                          showLeadingCheck: false,
+                          compact: true,
+                          onTap: () => _toggleTag(tag),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                key: const Key('calendar_event_error_text'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 12),
+
+            // 9. Two-step fail-safe Delete button ("Delete" -> pop-up "Confirm Deletion") + Save button
+            Row(
+              children: [
+                Expanded(
+                  child: PopupMenuButton<String>(
+                    key: const Key('calendar_event_delete_button'),
+                    onSelected: (val) {
+                      if (val == 'confirm_delete') {
+                        Navigator.of(context).pop(
+                          const CalendarEventAlarmEditResult(deleted: true),
+                        );
+                      }
+                    },
+                    itemBuilder: (ctx) => <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(
+                        key: const Key('calendar_event_confirm_delete_item'),
+                        value: 'confirm_delete',
+                        child: Text(
+                          'Confirm Deletion',
+                          style: TextStyle(
+                            color: colorScheme.error,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 50),
+                      child: Container(
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: colorScheme.outline,
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.delete_outline,
+                              size: 20,
+                              color: colorScheme.onSurface,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Delete',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colorScheme.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 50),
+                    child: OutlinedButton(
+                      key: const Key('calendar_event_save_button'),
+                      onPressed: _handleSave,
+                      child: const Text('Save'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOrdinalPatternRow() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Pattern position & day type',
+          style: Theme.of(context).textTheme.labelMedium,
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: _DiemleafDropdownButton<AlarmOrdinalPosition>(
+                buttonKey: const Key('calendar_event_ordinal_pos_dropdown'),
+                selectedLabel: _ordinalPosition.label,
+                options: AlarmOrdinalPosition.values,
+                optionLabel: (o) => o.label,
+                onSelect: (o) => setState(() => _ordinalPosition = o),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _DiemleafDropdownButton<AlarmRelativeDayUnit>(
+                buttonKey: const Key('calendar_event_relative_day_dropdown'),
+                selectedLabel: _relativeDayUnit.label,
+                options: AlarmRelativeDayUnit.values,
+                optionLabel: (u) => u.label,
+                onSelect: (u) => setState(() => _relativeDayUnit = u),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DiemleafDropdownButton<T> extends StatelessWidget {
+  const _DiemleafDropdownButton({
+    required this.buttonKey,
+    required this.selectedLabel,
+    required this.options,
+    required this.optionLabel,
+    required this.onSelect,
+  });
+
+  final Key buttonKey;
+  final String selectedLabel;
+  final List<T> options;
+  final String Function(T) optionLabel;
+  final void Function(T) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return PopupMenuButton<T>(
+      key: buttonKey,
+      onSelected: onSelect,
+      itemBuilder: (ctx) => <PopupMenuEntry<T>>[
+        for (final opt in options)
+          PopupMenuItem<T>(
+            value: opt,
+            child: Text(
+              optionLabel(opt) == selectedLabel
+                  ? '✓ ${optionLabel(opt)}'
+                  : optionLabel(opt),
+            ),
+          ),
+      ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colorScheme.outline, width: 1.0),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  selectedLabel,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const Icon(Icons.arrow_drop_down),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonochromeSelectableButton extends StatelessWidget {
+  const _MonochromeSelectableButton({
+    required this.buttonKey,
+    required this.label,
+    required this.selected,
+    required this.isLight,
+    required this.onTap,
+    this.alignStart = false,
+    this.showLeadingCheck = true,
+    this.compact = false,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final bool selected;
+  final bool isLight;
+  final VoidCallback onTap;
+  final bool alignStart;
+  final bool showLeadingCheck;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final states = <WidgetState>{if (selected) WidgetState.selected};
+    final bg = RousegridMonochromeTheme.resolveDynamicButtonContainer(
+      isLight: isLight,
+      states: states,
+    );
+    final fg = RousegridMonochromeTheme.resolveDynamicButtonForeground(
+      isLight: isLight,
+      states: states,
+    );
+    final side = RousegridMonochromeTheme.resolveDynamicButtonSide(
+      isLight: isLight,
+      states: states,
+    );
+    final displayText = (selected && showLeadingCheck) ? '✓ $label' : label;
+
+    return InkWell(
+      key: buttonKey,
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        constraints: BoxConstraints(minHeight: compact ? 40 : 48),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 16,
+          vertical: compact ? 8 : 12,
+        ),
+        alignment: alignStart
+            ? AlignmentDirectional.centerStart
+            : Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.fromBorderSide(side),
+        ),
+        child: Text(
+          displayText,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: fg,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonochromeSelectableCube extends StatelessWidget {
+  const _MonochromeSelectableCube({
+    required this.cubeKey,
+    required this.label,
+    required this.selected,
+    required this.isLight,
+    required this.height,
+    required this.onTap,
+  });
+
+  final Key cubeKey;
+  final String label;
+  final bool selected;
+  final bool isLight;
+  final double height;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final states = <WidgetState>{if (selected) WidgetState.selected};
+    final bg = RousegridMonochromeTheme.resolveDynamicButtonContainer(
+      isLight: isLight,
+      states: states,
+    );
+    final fg = RousegridMonochromeTheme.resolveDynamicButtonForeground(
+      isLight: isLight,
+      states: states,
+    );
+    final side = RousegridMonochromeTheme.resolveDynamicButtonSide(
+      isLight: isLight,
+      states: states,
+    );
+
+    return InkWell(
+      key: cubeKey,
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        height: height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.fromBorderSide(side),
+        ),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: fg,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}

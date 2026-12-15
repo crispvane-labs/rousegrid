@@ -605,6 +605,7 @@ class MainActivity : FlutterActivity() {
             "scheduleNativeDailyAlarm" -> {
                 val hour = call.argument<Int>("hour") ?: -1
                 val minute = call.argument<Int>("minute") ?: -1
+                val targetEpochMillis = (call.argument<Number>("targetEpochMillis"))?.toLong()
                 if (hour !in 0..23 || minute !in 0..59) {
                     result.error("INVALID_ARGS", "Invalid hour or minute", null)
                     return
@@ -618,7 +619,12 @@ class MainActivity : FlutterActivity() {
                     requestedPostNotificationsInSession = true
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
                 }
-                val scheduleRes = RousegridAlarmScheduler.scheduleNextDailyAlarm(applicationContext, hour, minute)
+                val scheduleRes = RousegridAlarmScheduler.scheduleNextDailyAlarm(
+                    applicationContext,
+                    hour,
+                    minute,
+                    targetEpochMillis,
+                )
                 val exactDenied = scheduleRes["permissionDenied"] == true
                 result.success(
                     mapOf(

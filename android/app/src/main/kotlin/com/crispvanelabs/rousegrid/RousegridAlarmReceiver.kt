@@ -7,8 +7,8 @@ import android.content.Intent
 class RousegridAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_DAILY_ALARM) return
-        // Immediately schedule the next daily occurrence (Day 2+) before launching UI (`CRIT-04`).
-        RousegridAlarmScheduler.rescheduleStoredDailyAlarmIfEnabled(context)
+        // Immediately schedule the next occurrence (or disarm one-time event) before launching UI (`CRIT-04`).
+        RousegridAlarmScheduler.rescheduleStoredDailyAlarmIfEnabled(context, fromFiredReceiver = true)
         RousegridAlarmScheduler.postFullScreenAlarmNotificationAndLaunch(context)
     }
 

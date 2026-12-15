@@ -6,8 +6,10 @@ import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alarm_schedule_coordinator.dart';
 import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
+import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
+import '../calendar_alarm/edit_calendar_event_sheet.dart';
 import '../help/help_center_dialog.dart';
 import '../help/help_topics_repository.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
@@ -243,6 +245,31 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     );
     if (confirmed == true && mounted) {
       await widget.controller.clearCachedAudioAndResetLocalData();
+    }
+  }
+
+  Future<void> _openEditCalendarEventAlarmSheet() async {
+    final ctrl = widget.controller;
+    final initialChoice = DiemleafAlarmAlertChoice.fromAlarmState(
+      isEnabled: ctrl.dailySchedule.isEnabled,
+      outputMode: ctrl.alarmOutputMode,
+    );
+    final result = await showDiemleafEditCalendarEventSheet(
+      context: context,
+      initialSchedule: ctrl.dailySchedule,
+      initialAlertChoice: initialChoice,
+      deviceTimeZoneInfo: ctrl.deviceTimeZoneInfo,
+      allKnownTags: ctrl.allKnownAlarmAndPresetTags,
+    );
+    if (result == null || !mounted) return;
+    if (result.deleted) {
+      await ctrl.deleteCalendarEventAlarmConfig();
+    } else if (result.schedule != null && result.alertChoice != null) {
+      await ctrl.applyCalendarEventAlarmConfig(
+        schedule: result.schedule!,
+        alertChoice: result.alertChoice!,
+        recognizedDurationMinutes: result.recognizedDurationMinutes,
+      );
     }
   }
 
@@ -860,14 +887,32 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Semantics(
-                                  header: true,
-                                  child: Text(
-                                    'Daily Wake-Up Alarm',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
+                                child: Row(
+                                  children: [
+                                    if (ctrl.dailySchedule.isPinned) ...[
+                                      const Icon(
+                                        Icons.star,
+                                        key: Key(
+                                          'scheduled_event_pinned_star_icon',
+                                        ),
+                                        color: Color(0xFFFFC107),
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Expanded(
+                                      child: Semantics(
+                                        header: true,
+                                        child: Text(
+                                          'Daily Wake-Up Alarm',
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ),
                               Semantics(
@@ -892,19 +937,38 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               ),
                             ],
                           ),
+                          if (ctrl.dailySchedule.effectiveTitle !=
+                              DailyAlarmSchedule.defaultTitle) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              ctrl.dailySchedule.effectiveTitle,
+                              key: const Key(
+                                'scheduled_event_custom_title_text',
+                              ),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 4),
                           LayoutBuilder(
                             builder: (context, timeRowConstraints) {
                               final textScale = MediaQuery.textScalerOf(
                                 context,
                               ).scale(1.0);
-                              final timeWidget = Text(
-                                ctrl.dailySchedule.combinedTimeLabel,
-                                key: const Key(
-                                  'scheduled_time_display_text',
-                                ),
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w800,
+                              final timeWidget = InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: alarm.isRinging
+                                    ? null
+                                    : _openEditCalendarEventAlarmSheet,
+                                child: Text(
+                                  ctrl.dailySchedule.combinedTimeLabel,
+                                  key: const Key(
+                                    'scheduled_time_display_text',
+                                  ),
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               );
                               final timezoneBadge = Semantics(
@@ -996,6 +1060,28 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                           ),
                           const SizedBox(height: 4),
                           Text(
+                            'Schedule: ${ctrl.dailySchedule.repeatSummaryLabel}',
+                            key: const Key('scheduled_repeat_summary_text'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (ctrl.dailySchedule.tags.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              ctrl.dailySchedule.tags
+                                  .map((t) => '#$t')
+                                  .join('  '),
+                              key: const Key('scheduled_event_tags_text'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 4),
+                          Text(
                             'Region, Time Zone & Daylight Saving Sync: '
                             '${ctrl.deviceTimeZoneInfo.dstStatusLabel}',
                             key: const Key('timezone_dst_sync_status_text'),
@@ -1053,24 +1139,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   key: const Key('pick_wake_up_time_button'),
                                   onPressed: alarm.isRinging
                                       ? null
-                                      : () async {
-                                          final picked = await showTimePicker(
-                                            context: context,
-                                            initialTime: TimeOfDay(
-                                              hour: ctrl.dailySchedule.hour,
-                                              minute: ctrl.dailySchedule.minute,
-                                            ),
-                                          );
-                                          if (picked != null) {
-                                            await ctrl.updateDailyAlarmSchedule(
-                                              hour: picked.hour,
-                                              minute: picked.minute,
-                                              isEnabled: true,
-                                            );
-                                          }
-                                        },
-                                  icon: const Icon(Icons.access_time),
-                                  label: const Text('Set Wake-Up Time'),
+                                      : _openEditCalendarEventAlarmSheet,
+                                  icon: const Icon(Icons.edit_calendar_outlined),
+                                  label: const Text('Edit Calendar Event'),
                                 ),
                               ),
                               ConstrainedBox(

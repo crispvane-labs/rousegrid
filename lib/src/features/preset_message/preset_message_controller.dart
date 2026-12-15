@@ -302,11 +302,19 @@ class PresetMessageController extends ChangeNotifier {
   Future<void> _resyncArmedNativeScheduleIfEnabled() async {
     if (!_dailySchedule.isEnabled) return;
     try {
+      final nextOccurrence = _dailySchedule.nextOccurrenceOrNullAfter(
+        DateTime.now(),
+      );
+      if (nextOccurrence == null) {
+        await _bridge.cancelNativeDailyAlarm();
+        return;
+      }
       final res = await _bridge.scheduleNativeDailyAlarm(
         hour: _dailySchedule.hour,
         minute: _dailySchedule.minute,
         message: savedMessage,
         playSound: _alarmOutputMode.playsAudio,
+        targetEpochMillis: nextOccurrence.millisecondsSinceEpoch,
       );
       _osSchedulePermissionDenied = res.permissionDenied;
     } catch (_) {
@@ -572,7 +580,7 @@ class PresetMessageController extends ChangeNotifier {
       return false;
     }
 
-    _dailySchedule = DailyAlarmSchedule(
+    _dailySchedule = _dailySchedule.copyWith(
       hour: nextHour,
       minute: nextMinute,
       isEnabled: nextEnabled,
@@ -589,11 +597,15 @@ class PresetMessageController extends ChangeNotifier {
 
     if (nextEnabled) {
       try {
+        final nextOccurrence = _dailySchedule.nextOccurrenceOrNullAfter(
+          DateTime.now(),
+        );
         final res = await _bridge.scheduleNativeDailyAlarm(
           hour: nextHour,
           minute: nextMinute,
           message: savedMessage,
           playSound: _alarmOutputMode.playsAudio,
+          targetEpochMillis: nextOccurrence?.millisecondsSinceEpoch,
         );
         _osSchedulePermissionDenied = res.permissionDenied;
         if (res.permissionDenied) {
@@ -626,6 +638,146 @@ class PresetMessageController extends ChangeNotifier {
 
     notifyListeners();
     return true;
+  }
+
+  /// Collects all known `#tags` across the scheduled alarm event and preset
+  /// reminder textboxes so Diemleaf's `'Edit Calendar Event'` tag chips stay unified.
+  List<String> get allKnownAlarmAndPresetTags {
+    final set = <String>{..._dailySchedule.tags};
+    for (final entry in _draftEntries) {
+      set.addAll(SearchableRecord.extractInlineHashtags(entry.text));
+    }
+    for (final msg in _savedMessages) {
+      set.addAll(SearchableRecord.extractInlineHashtags(msg));
+    }
+    return set.toList()..sort();
+  }
+
+  /// Saves a full Diemleaf `'Edit Calendar Event'` alarm configuration,
+  /// updating [dailySchedule], [alarmOutputMode], optional [maxAlertMinutes],
+  /// and native OS scheduling atomically.
+  Future<void> applyCalendarEventAlarmConfig({
+    required DailyAlarmSchedule schedule,
+    required DiemleafAlarmAlertChoice alertChoice,
+    int? recognizedDurationMinutes,
+  }) async {
+    if (!_isInitialized) {
+      _mutatedBeforeInit.add('schedule');
+      _mutatedBeforeInit.add('outputMode');
+    }
+    _dailySchedule = schedule.copyWith(isEnabled: alertChoice.armsAlarm);
+
+    final mappedMode = alertChoice.mappedOutputMode;
+    if (mappedMode != null) {
+      _alarmOutputMode = mappedMode;
+      try {
+        await _bridge.saveString(
+          _alarmOutputModeStorageKey,
+          mappedMode.storageValue,
+        );
+      } catch (_) {
+        // Non-fatal in headless test environments.
+      }
+    }
+
+    if (recognizedDurationMinutes != null &&
+        recognizedDurationMinutes >= AlertTimeLimitModel.minMinutes &&
+        recognizedDurationMinutes <= AlertTimeLimitModel.maxMinutes) {
+      _maxAlertMinutes = recognizedDurationMinutes;
+      try {
+        await _bridge.saveString(
+          _maxAlertMinutesStorageKey,
+          '$_maxAlertMinutes',
+        );
+      } catch (_) {
+        // Non-fatal in headless test environments.
+      }
+    }
+
+    try {
+      await _bridge.saveString(
+        _dailyScheduleStorageKey,
+        _dailySchedule.toStorageJson(),
+      );
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+
+    if (_dailySchedule.isEnabled) {
+      final nextOccurrence = _dailySchedule.nextOccurrenceOrNullAfter(
+        DateTime.now(),
+      );
+      if (nextOccurrence == null) {
+        _osSchedulePermissionDenied = false;
+        _statusIsWarning = true;
+        _statusBanner =
+            'Saved alarm event "${_dailySchedule.effectiveTitle}", '
+            'but its selected date/occurrence window is in the past.';
+        try {
+          await _bridge.cancelNativeDailyAlarm();
+        } catch (_) {}
+      } else {
+        try {
+          final res = await _bridge.scheduleNativeDailyAlarm(
+            hour: _dailySchedule.hour,
+            minute: _dailySchedule.minute,
+            message: savedMessage,
+            playSound: _alarmOutputMode.playsAudio,
+            targetEpochMillis: nextOccurrence.millisecondsSinceEpoch,
+          );
+          _osSchedulePermissionDenied = res.permissionDenied;
+          if (res.permissionDenied) {
+            _statusIsWarning = true;
+            _statusBanner =
+                'Alarm event armed for ${_dailySchedule.combinedTimeLabel} while '
+                'app is open. Background OS notification/alarm permission was '
+                'denied — enable it in System Settings for background alerts.';
+          } else {
+            _statusIsWarning = false;
+            _statusBanner =
+                'Saved alarm event "${_dailySchedule.effectiveTitle}" for '
+                '${_dailySchedule.combinedTimeLabel} (${_dailySchedule.repeatSummaryLabel}).';
+          }
+        } catch (_) {
+          _osSchedulePermissionDenied = false;
+          _statusIsWarning = false;
+          _statusBanner =
+              'Saved alarm event "${_dailySchedule.effectiveTitle}" for '
+              '${_dailySchedule.combinedTimeLabel}.';
+        }
+      }
+    } else {
+      _osSchedulePermissionDenied = false;
+      _statusIsWarning = false;
+      _statusBanner =
+          'Saved alarm event "${_dailySchedule.effectiveTitle}" (No alert — disarmed).';
+      try {
+        await _bridge.cancelNativeDailyAlarm();
+      } catch (_) {}
+    }
+
+    notifyListeners();
+  }
+
+  /// Disarms and resets the configured alarm calendar event when the user
+  /// completes Diemleaf's two-step `Delete -> Confirm Deletion` action.
+  Future<void> deleteCalendarEventAlarmConfig() async {
+    if (!_isInitialized) _mutatedBeforeInit.add('schedule');
+    _dailySchedule = const DailyAlarmSchedule();
+    _osSchedulePermissionDenied = false;
+    _statusIsWarning = false;
+    _statusBanner =
+        'Deleted scheduled alarm event and reset wake-up clock to default 07:00 (disarmed).';
+    try {
+      await _bridge.saveString(
+        _dailyScheduleStorageKey,
+        _dailySchedule.toStorageJson(),
+      );
+      await _bridge.cancelNativeDailyAlarm();
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+    notifyListeners();
   }
 
   Future<void> setAlarmOutputMode(AlarmOutputMode mode) async {

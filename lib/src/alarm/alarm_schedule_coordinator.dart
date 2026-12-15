@@ -42,8 +42,11 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
 
   String get countdownLabel {
     final schedule = presetController.dailySchedule;
-    if (!schedule.isEnabled || _nextScheduledTarget == null) {
+    if (!schedule.isEnabled) {
       return 'Off — Toggle switch to arm daily wake-up alarm';
+    }
+    if (_nextScheduledTarget == null) {
+      return 'Completed — Open Edit Calendar Event to schedule next alarm';
     }
     return 'Armed · ${DailyAlarmSchedule.formatTimeUntil(now: _nowProvider(), nextTrigger: _nextScheduledTarget!)}';
   }
@@ -113,9 +116,13 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
 
     final now = _nowProvider();
     _lastObservedUtcOffset = now.timeZoneOffset;
-    final target = schedule.nextTriggerAfter(now);
+    final target = schedule.nextOccurrenceOrNullAfter(now);
     _nextScheduledTarget = target;
     _lastAnnouncedCountdownLabel = countdownLabel;
+    if (target == null) {
+      notifyListeners();
+      return;
+    }
 
     final delay = target.difference(now);
     _exactTriggerTimer = Timer(
@@ -179,14 +186,19 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       );
     }
 
-    // Advance immediately to the next daily occurrence after `target`.
+    // Advance immediately to the next scheduled occurrence after `target` (or complete if one-time/bounded).
     final afterTarget = target.add(const Duration(seconds: 1));
     final now = _nowProvider();
     _lastObservedUtcOffset = now.timeZoneOffset;
     final baseline = now.isAfter(afterTarget) ? now : afterTarget;
     _cancelTimers();
-    final nextTarget = schedule.nextTriggerAfter(baseline);
+    final nextTarget = schedule.nextOccurrenceOrNullAfter(baseline);
     _nextScheduledTarget = nextTarget;
+    if (nextTarget == null) {
+      _lastAnnouncedCountdownLabel = countdownLabel;
+      notifyListeners();
+      return;
+    }
     final nextDelay = nextTarget.difference(now);
     _exactTriggerTimer = Timer(
       nextDelay.isNegative ? const Duration(minutes: 1) : nextDelay,

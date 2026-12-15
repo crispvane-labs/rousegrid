@@ -158,6 +158,7 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
     required int minute,
     required String message,
     required bool playSound,
+    int? targetEpochMillis,
   }) async {
     scheduleNativeCalls++;
     eventTrace.add('scheduleNative:$hour:$minute:sound=$playSound');

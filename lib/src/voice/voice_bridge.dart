@@ -69,6 +69,7 @@ abstract class VoicePlatformBridge {
     required int minute,
     required String message,
     required bool playSound,
+    int? targetEpochMillis,
   });
   Future<void> cancelNativeDailyAlarm();
   Future<void> openOsAlarmPermissionSettings() async {}
@@ -215,6 +216,7 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
     required int minute,
     required String message,
     required bool playSound,
+    int? targetEpochMillis,
   }) async {
     final map = await _channel.invokeMapMethod<String, dynamic>(
       'scheduleNativeDailyAlarm',
@@ -223,6 +225,7 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
         'minute': minute,
         'message': message,
         'playSound': playSound,
+        'targetEpochMillis': ?targetEpochMillis,
       },
     );
     return NativeAlarmScheduleResult(

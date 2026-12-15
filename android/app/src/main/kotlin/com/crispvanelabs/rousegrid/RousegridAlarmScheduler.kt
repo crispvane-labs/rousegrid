@@ -43,7 +43,12 @@ object RousegridAlarmScheduler {
         )
     }
 
-    fun scheduleNextDailyAlarm(context: Context, hour: Int, minute: Int): Map<String, Boolean> {
+    fun scheduleNextDailyAlarm(
+        context: Context,
+        hour: Int,
+        minute: Int,
+        explicitTargetMillis: Long? = null,
+    ): Map<String, Boolean> {
         val app = context.applicationContext ?: context
         val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             ?: return mapOf("osScheduled" to false, "permissionDenied" to false)
@@ -52,15 +57,21 @@ object RousegridAlarmScheduler {
             return mapOf("osScheduled" to false, "permissionDenied" to true)
         }
 
-        val now = Calendar.getInstance()
-        val next = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            if (!after(now)) {
-                add(Calendar.DAY_OF_MONTH, 1)
+        val nowMillis = System.currentTimeMillis()
+        val triggerMillis = if (explicitTargetMillis != null && explicitTargetMillis > nowMillis) {
+            explicitTargetMillis
+        } else {
+            val now = Calendar.getInstance()
+            val next = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (!after(now)) {
+                    add(Calendar.DAY_OF_MONTH, 1)
+                }
             }
+            next.timeInMillis
         }
 
         val pi = alarmBroadcastPendingIntent(app, PendingIntent.FLAG_UPDATE_CURRENT)
@@ -73,7 +84,7 @@ object RousegridAlarmScheduler {
         )
 
         return try {
-            val clockInfo = AlarmManager.AlarmClockInfo(next.timeInMillis, showIntent)
+            val clockInfo = AlarmManager.AlarmClockInfo(triggerMillis, showIntent)
             am.setAlarmClock(clockInfo, pi)
             mapOf("osScheduled" to true, "permissionDenied" to false)
         } catch (_: SecurityException) {
@@ -91,7 +102,7 @@ object RousegridAlarmScheduler {
         pi.cancel()
     }
 
-    fun rescheduleStoredDailyAlarmIfEnabled(context: Context) {
+    fun rescheduleStoredDailyAlarmIfEnabled(context: Context, fromFiredReceiver: Boolean = false) {
         try {
             val prefs = deviceProtectedContext(context)
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -100,6 +111,12 @@ object RousegridAlarmScheduler {
             val enabled = json.optBoolean("isEnabled", false)
             val hour = json.optInt("hour", -1)
             val minute = json.optInt("minute", -1)
+            val repeatPreset = json.optString("repeatPreset", "DAILY")
+            val startDateIso = json.optString("startDateIso", "")
+            if (fromFiredReceiver && repeatPreset == "NONE" && startDateIso.isNotBlank()) {
+                cancelDailyAlarm(context)
+                return
+            }
             if (enabled && hour in 0..23 && minute in 0..59) {
                 scheduleNextDailyAlarm(context, hour, minute)
             }
