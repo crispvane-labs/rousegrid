@@ -79,6 +79,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       unawaited(
         alarmController.triggerAlarm(
           presetMessage: presetController.savedMessage,
+          presetMessages: presetController.savedMessages,
           maxAlertMinutes: presetController.maxAlertMinutes,
           outputMode: presetController.alarmOutputMode,
           onBeforeStart: presetController.markPreviewInterruptedByAlarm,
@@ -160,6 +161,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       unawaited(
         alarmController.triggerAlarm(
           presetMessage: presetController.savedMessage,
+          presetMessages: presetController.savedMessages,
           maxAlertMinutes: presetController.maxAlertMinutes,
           outputMode: presetController.alarmOutputMode,
           onBeforeStart: presetController.markPreviewInterruptedByAlarm,

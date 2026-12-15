@@ -118,6 +118,7 @@ class AlarmSequencerController extends ChangeNotifier {
             maxDurationTimerFactory ?? _defaultMaxDurationTimerFactory;
 
   static const Duration interMessageSilence = Duration(seconds: 2);
+  static const Duration interEntryBreathPause = Duration(milliseconds: 350);
   static const Duration vibrationOnlyBeatDuration =
       Duration(milliseconds: 800);
 
@@ -134,6 +135,9 @@ class AlarmSequencerController extends ChangeNotifier {
   bool _stoppedByMaxTimeLimit = false;
 
   String _activeAlarmMessage = PresetMessageModel.defaultEnglishCoffeeMessage;
+  List<String> _activeAlarmMessages = const <String>[
+    PresetMessageModel.defaultEnglishCoffeeMessage,
+  ];
   DetectedLanguage _activeAlarmLanguage = LanguageDetector.detect(
     PresetMessageModel.defaultEnglishCoffeeMessage,
   );
@@ -158,6 +162,7 @@ class AlarmSequencerController extends ChangeNotifier {
   int get remainingSeconds => _remainingSeconds;
   bool get stoppedByMaxTimeLimit => _stoppedByMaxTimeLimit;
   String get activeAlarmMessage => _activeAlarmMessage;
+  List<String> get activeAlarmMessages => _activeAlarmMessages;
   DetectedLanguage get activeAlarmLanguage => _activeAlarmLanguage;
   VoiceSynthesisTier get activeAlarmVoiceTier => _activeAlarmVoiceTier;
   String? get errorBanner => _errorBanner;
@@ -218,24 +223,36 @@ class AlarmSequencerController extends ChangeNotifier {
     }
   }
 
-  /// Starts the Rousegrid wake-up alarm sequence for [presetMessage] using
-  /// [outputMode] (`Audible Only`, `Audible + Vibration`, or `Vibration Only`)
-  /// and automatic cutoff after [maxAlertMinutes] (default: 30 mins).
+  /// Starts the Rousegrid wake-up alarm sequence for [presetMessage] (or an
+  /// ordered list of [presetMessages]) using [outputMode] (`Audible Only`,
+  /// `Audible + Vibration`, or `Vibration Only`) and automatic cutoff after
+  /// [maxAlertMinutes] (default: 30 mins).
   Future<void> triggerAlarm({
-    required String presetMessage,
+    String? presetMessage,
+    List<String>? presetMessages,
     int maxAlertMinutes = AlertTimeLimitModel.defaultMinutes,
     AlarmOutputMode outputMode = AlarmOutputMode.audibleOnly,
     Duration? maxDurationOverrideForTesting,
     VoidCallback? onBeforeStart,
     int? maxSpokenLoopsForTesting,
   }) async {
-    final validation = PresetMessageModel.validate(presetMessage);
-    if (!validation.isValid) {
-      _errorBanner =
-          validation.errorMessage ??
-          'Save a valid reminder message before starting the alarm.';
-      notifyListeners();
-      return;
+    final candidateList = (presetMessages != null && presetMessages.isNotEmpty)
+        ? presetMessages
+        : <String>[presetMessage ?? ''];
+    final normalizedMessages = <String>[];
+    for (int i = 0; i < candidateList.length; i++) {
+      final validation = PresetMessageModel.validate(
+        candidateList[i],
+        isAdditionalEntry: i > 0,
+      );
+      if (!validation.isValid) {
+        _errorBanner =
+            validation.errorMessage ??
+            'Save a valid reminder message before starting the alarm.';
+        notifyListeners();
+        return;
+      }
+      normalizedMessages.add(validation.sanitizedMessage);
     }
 
     final clampedMinutes = maxAlertMinutes.clamp(
@@ -253,13 +270,14 @@ class AlarmSequencerController extends ChangeNotifier {
     }
     onBeforeStart?.call();
 
-    final normalizedMessage = validation.sanitizedMessage;
+    final normalizedMessage = normalizedMessages.first;
     final language = LanguageDetector.detect(normalizedMessage);
     final int token = ++_sessionToken;
 
     _cutoffTimer?.cancel();
     _countdownTicker?.cancel();
 
+    _activeAlarmMessages = List<String>.unmodifiable(normalizedMessages);
     _activeAlarmMessage = normalizedMessage;
     _activeAlarmLanguage = language;
     _activeOutputMode = outputMode;
@@ -336,7 +354,7 @@ class AlarmSequencerController extends ChangeNotifier {
         await _awaitCancellableStep(interMessageSilence, token);
         if (!_isTokenActive(token)) return;
 
-        // Step 3: Speak saved preset message aloud (and/or vibration pulse).
+        // Step 3: Speak saved preset message(s) aloud (and/or vibration pulse).
         _spokenLoopCount += 1;
         _phase = AlarmRingPhase.speakingPresetMessage;
         notifyListeners();
@@ -345,10 +363,25 @@ class AlarmSequencerController extends ChangeNotifier {
         if (!_isTokenActive(token)) return;
 
         if (outputMode.playsAudio) {
-          await _speakSingleIterationAndWait(
-            message: normalizedMessage,
-            language: language,
-          );
+          for (int i = 0; i < normalizedMessages.length; i++) {
+            final entryMsg = normalizedMessages[i];
+            final entryLang = LanguageDetector.detect(entryMsg);
+            if (_activeAlarmMessage != entryMsg ||
+                _activeAlarmLanguage.bcp47Tag != entryLang.bcp47Tag) {
+              _activeAlarmMessage = entryMsg;
+              _activeAlarmLanguage = entryLang;
+              notifyListeners();
+            }
+            await _speakSingleIterationAndWait(
+              message: entryMsg,
+              language: entryLang,
+            );
+            if (!_isTokenActive(token)) return;
+            if (i + 1 < normalizedMessages.length) {
+              await _awaitCancellableStep(interEntryBreathPause, token);
+              if (!_isTokenActive(token)) return;
+            }
+          }
         } else {
           await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
         }

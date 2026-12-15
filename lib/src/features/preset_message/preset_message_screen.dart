@@ -32,7 +32,9 @@ class PresetMessageScreen extends StatefulWidget {
 
 class _PresetMessageScreenState extends State<PresetMessageScreen>
     with WidgetsBindingObserver {
-  late final TextEditingController _messageTextController;
+  final Map<String, TextEditingController> _entryControllers =
+      <String, TextEditingController>{};
+  final Map<String, FocusNode> _entryFocusNodes = <String, FocusNode>{};
   late final TextEditingController _apiKeyTextController;
   late final FocusNode _stopAlarmFocusNode;
   late final AlarmSequencerController _alarmController;
@@ -46,9 +48,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _stopAlarmFocusNode = FocusNode(debugLabel: 'stop_alarm_button');
-    _messageTextController = TextEditingController(
-      text: widget.controller.draftMessage,
-    );
+    _syncEntryControllers();
     _apiKeyTextController = TextEditingController(
       text: widget.controller.userApiKey,
     );
@@ -101,15 +101,37 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     }
   }
 
-  void _syncFromController() {
-    if (_messageTextController.text != widget.controller.draftMessage) {
-      _messageTextController.value = TextEditingValue(
-        text: widget.controller.draftMessage,
-        selection: TextSelection.collapsed(
-          offset: widget.controller.draftMessage.length,
-        ),
+  void _syncEntryControllers() {
+    final entries = widget.controller.draftEntries;
+    final liveIds = entries.map((e) => e.id).toSet();
+
+    final staleIds = _entryControllers.keys
+        .where((id) => !liveIds.contains(id))
+        .toList();
+    for (final staleId in staleIds) {
+      _entryControllers.remove(staleId)?.dispose();
+      _entryFocusNodes.remove(staleId)?.dispose();
+    }
+
+    for (final entry in entries) {
+      final existing = _entryControllers[entry.id];
+      if (existing == null) {
+        _entryControllers[entry.id] = TextEditingController(text: entry.text);
+      } else if (existing.text != entry.text) {
+        existing.value = TextEditingValue(
+          text: entry.text,
+          selection: TextSelection.collapsed(offset: entry.text.length),
+        );
+      }
+      _entryFocusNodes.putIfAbsent(
+        entry.id,
+        () => FocusNode(debugLabel: 'preset_entry_${entry.id}'),
       );
     }
+  }
+
+  void _syncFromController() {
+    _syncEntryControllers();
     if (_apiKeyTextController.text != widget.controller.userApiKey) {
       _apiKeyTextController.text = widget.controller.userApiKey;
     }
@@ -131,7 +153,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       _alarmController.dispose();
     }
     _stopAlarmFocusNode.dispose();
-    _messageTextController.dispose();
+    for (final c in _entryControllers.values) {
+      c.dispose();
+    }
+    _entryControllers.clear();
+    for (final f in _entryFocusNodes.values) {
+      f.dispose();
+    }
+    _entryFocusNodes.clear();
     _apiKeyTextController.dispose();
     super.dispose();
   }
@@ -461,6 +490,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                         unawaited(
                           alarm.triggerAlarm(
                             presetMessage: ctrl.savedMessage,
+                            presetMessages: ctrl.savedMessages,
                             maxAlertMinutes: ctrl.maxAlertMinutes,
                             outputMode: ctrl.alarmOutputMode,
                             onBeforeStart: ctrl.markPreviewInterruptedByAlarm,
@@ -505,7 +535,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final detected = ctrl.detectedLanguage;
-    final runeCount = ctrl.draftMessage.runes.length;
+    _syncEntryControllers();
+    final entries = ctrl.draftEntries;
 
     return Scaffold(
       appBar: AppBar(
@@ -1061,30 +1092,112 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   ),
                   const SizedBox(height: 16),
 
-                  // Preset Message Textbox
-                  TextField(
-                    key: const Key('preset_message_textfield'),
-                    controller: _messageTextController,
-                    textDirection: detected.isRtl
-                        ? TextDirection.rtl
-                        : TextDirection.ltr,
-                    enabled: !alarm.isRinging,
-                    minLines: 3,
-                    maxLines: 6,
-                    onChanged: ctrl.updateDraftMessage,
-                    decoration: InputDecoration(
-                      labelText: 'Preset Spoken Reminder Message',
-                      hintText:
-                          'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
-                      alignLabelWithHint: true,
-                      border: const OutlineInputBorder(),
-                      helperText:
-                          '$runeCount / ${PresetMessageModel.maxCharacters} characters',
-                      errorText: ctrl.validationError,
-                      errorMaxLines: 3,
+                  // Multi-Entry Preset Spoken Reminder Message Textboxes with Add & Delete Buttons
+                  for (int i = 0; i < entries.length; i++) ...[
+                    Builder(
+                      builder: (context) {
+                        final entry = entries[i];
+                        final entryDetected = LanguageDetector.detect(
+                          entry.text,
+                        );
+                        final entryRuneCount = entry.text.runes.length;
+                        final entryController = _entryControllers[entry.id]!;
+                        final entryFocusNode = _entryFocusNodes[entry.id]!;
+
+                        return Padding(
+                          key: Key('preset_message_entry_block_${entry.id}'),
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextField(
+                                key: i == 0
+                                    ? const Key('preset_message_textfield')
+                                    : Key('preset_message_textfield_$i'),
+                                controller: entryController,
+                                focusNode: entryFocusNode,
+                                textDirection: entryDetected.isRtl
+                                    ? TextDirection.rtl
+                                    : TextDirection.ltr,
+                                enabled: !alarm.isRinging,
+                                minLines: 3,
+                                maxLines: 6,
+                                onTap: () => ctrl.setActiveEntryIndex(i),
+                                onChanged: (val) =>
+                                    ctrl.updateDraftMessageAt(i, val),
+                                decoration: InputDecoration(
+                                  labelText: i == 0
+                                      ? 'Preset Spoken Reminder Message'
+                                      : 'Preset Spoken Reminder Message #${i + 1}',
+                                  hintText:
+                                      'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
+                                  alignLabelWithHint: true,
+                                  border: const OutlineInputBorder(),
+                                  helperText:
+                                      '$entryRuneCount / ${PresetMessageModel.maxCharacters} characters',
+                                  errorText: ctrl.validationErrorForEntry(
+                                    entry.id,
+                                  ),
+                                  errorMaxLines: 3,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                    ),
+                                    child: OutlinedButton.icon(
+                                      key: Key('add_preset_message_button_$i'),
+                                      onPressed: alarm.isRinging
+                                          ? null
+                                          : () {
+                                              final newId = ctrl
+                                                  .addPresetMessageAfter(i);
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                    if (mounted) {
+                                                      _entryFocusNodes[newId]
+                                                          ?.requestFocus();
+                                                    }
+                                                  });
+                                            },
+                                      icon: const Icon(Icons.add, size: 18),
+                                      label: const Text('Add'),
+                                    ),
+                                  ),
+                                  if (i >= 1)
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 48,
+                                      ),
+                                      child: OutlinedButton.icon(
+                                        key: Key(
+                                          'delete_preset_message_button_$i',
+                                        ),
+                                        onPressed: alarm.isRinging
+                                            ? null
+                                            : () {
+                                                ctrl.deletePresetMessageAt(i);
+                                              },
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Delete'),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 14),
+                  ],
 
                   // Detected Language & Female Voice Personalization Card
                   Card(
@@ -1242,9 +1355,13 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            ctrl.hasUnsavedChanges
-                                ? 'Currently Saved Alarm Message (unsaved edits above)'
-                                : 'Currently Saved Alarm Message',
+                            ctrl.savedMessages.length > 1
+                                ? (ctrl.hasUnsavedChanges
+                                      ? 'Currently Saved Alarm Messages (${ctrl.savedMessages.length} · unsaved edits above)'
+                                      : 'Currently Saved Alarm Messages (${ctrl.savedMessages.length})')
+                                : (ctrl.hasUnsavedChanges
+                                      ? 'Currently Saved Alarm Message (unsaved edits above)'
+                                      : 'Currently Saved Alarm Message'),
                             style: theme.textTheme.labelLarge?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),

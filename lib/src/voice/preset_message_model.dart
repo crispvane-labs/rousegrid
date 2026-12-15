@@ -52,6 +52,25 @@ class PresetMessageValidationResult {
   final String? errorMessage;
 }
 
+/// Immutable draft/saved item for Rousegrid's multi-textbox preset spoken
+/// reminder message list.
+class PresetMessageEntry {
+  const PresetMessageEntry({
+    required this.id,
+    required this.text,
+  });
+
+  final String id;
+  final String text;
+
+  PresetMessageEntry copyWith({String? text}) {
+    return PresetMessageEntry(
+      id: id,
+      text: text ?? this.text,
+    );
+  }
+}
+
 class PresetMessageModel {
   const PresetMessageModel._();
 
@@ -81,11 +100,16 @@ class PresetMessageModel {
   }
 
   /// Validates user textbox input before saving or previewing speech.
-  static PresetMessageValidationResult validate(String raw) {
+  static PresetMessageValidationResult validate(
+    String raw, {
+    bool isAdditionalEntry = false,
+  }) {
     final sanitized = normalize(raw);
     if (sanitized.isEmpty) {
       return PresetMessageValidationResult.invalid(
-        'Enter a wake-up reminder message before saving or previewing.',
+        isAdditionalEntry
+            ? 'Enter a wake-up reminder message before saving or previewing, or tap Delete to remove this textbox.'
+            : 'Enter a wake-up reminder message before saving or previewing.',
       );
     }
     if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(sanitized)) {
@@ -134,5 +158,32 @@ class PresetMessageModel {
     final safeTag = language.bcp47Tag.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
     final hex = hash.toRadixString(16).padLeft(16, '0');
     return 'kore_${safeTag}_$hex.wav';
+  }
+
+  /// Encodes a list of validated preset messages to compact JSON for storage.
+  static String encodeMessagesJson(List<String> messages) {
+    return jsonEncode(messages);
+  }
+
+  /// Decodes a persisted JSON array of preset messages, returning only valid
+  /// normalized entries (or an empty list if malformed).
+  static List<String> decodeMessagesJson(String? rawJson) {
+    if (rawJson == null || rawJson.trim().isEmpty) return const <String>[];
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! List) return const <String>[];
+      final valid = <String>[];
+      for (final item in decoded) {
+        if (item is String) {
+          final check = validate(item);
+          if (check.isValid) {
+            valid.add(check.sanitizedMessage);
+          }
+        }
+      }
+      return valid;
+    } catch (_) {
+      return const <String>[];
+    }
   }
 }
