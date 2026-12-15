@@ -35,6 +35,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   final Map<String, TextEditingController> _entryControllers =
       <String, TextEditingController>{};
   final Map<String, FocusNode> _entryFocusNodes = <String, FocusNode>{};
+  late final TextEditingController _presetSearchController;
   late final TextEditingController _apiKeyTextController;
   late final FocusNode _stopAlarmFocusNode;
   late final AlarmSequencerController _alarmController;
@@ -42,12 +43,30 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   late final AlarmScheduleCoordinator _scheduleCoordinator;
   late final bool _ownsScheduleCoordinator;
   bool _wasAlarmRinging = false;
+  bool _showPresetSearchOperators = false;
+
+  static const List<MapEntry<String, String>> _presetOperatorChips = [
+    MapEntry('AND', ' AND '),
+    MapEntry('OR', ' OR '),
+    MapEntry('NOT', 'NOT '),
+    MapEntry('"phrase"', '"drink water"'),
+    MapEntry('(group)', '(coffee OR 咖啡) '),
+    MapEntry('-exclude', '-tea '),
+    MapEntry('prefix*', 'water*'),
+    MapEntry('AROUND(4)', 'coffee AROUND(4) water'),
+    MapEntry('#tag', '#morning'),
+    MapEntry('has:tag', 'has:tag'),
+    MapEntry('lang:', 'lang:zh'),
+  ];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _stopAlarmFocusNode = FocusNode(debugLabel: 'stop_alarm_button');
+    _presetSearchController = TextEditingController(
+      text: widget.controller.presetSearchQuery,
+    );
     _syncEntryControllers();
     _apiKeyTextController = TextEditingController(
       text: widget.controller.userApiKey,
@@ -132,12 +151,34 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
 
   void _syncFromController() {
     _syncEntryControllers();
+    if (_presetSearchController.text != widget.controller.presetSearchQuery) {
+      _presetSearchController.value = TextEditingValue(
+        text: widget.controller.presetSearchQuery,
+        selection: TextSelection.collapsed(
+          offset: widget.controller.presetSearchQuery.length,
+        ),
+      );
+    }
     if (_apiKeyTextController.text != widget.controller.userApiKey) {
       _apiKeyTextController.text = widget.controller.userApiKey;
     }
     if (mounted) {
       setState(() {});
     }
+  }
+
+  void _insertPresetSearchOperator(String snippet) {
+    final current = _presetSearchController.text;
+    final next = current.isEmpty
+        ? snippet.trimLeft()
+        : (current.endsWith(' ') || snippet.startsWith(' ')
+              ? '$current$snippet'
+              : '$current $snippet');
+    _presetSearchController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    widget.controller.setPresetSearchQuery(next);
   }
 
   @override
@@ -153,6 +194,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       _alarmController.dispose();
     }
     _stopAlarmFocusNode.dispose();
+    _presetSearchController.dispose();
     for (final c in _entryControllers.values) {
       c.dispose();
     }
@@ -537,6 +579,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     final detected = ctrl.detectedLanguage;
     _syncEntryControllers();
     final entries = ctrl.draftEntries;
+    final visibleIndices = ctrl.filteredDraftEntryIndices;
+    final hasActiveSearch = ctrl.presetSearchQuery.trim().isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -1092,8 +1136,134 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   ),
                   const SizedBox(height: 16),
 
+                  // Feature 8: Core Boolean & Search-Operator Filter Textbox
+                  // Directly Above the First 'Preset Spoken Reminder Message' Textbox
+                  TextField(
+                    key: const Key('preset_messages_search_textfield'),
+                    controller: _presetSearchController,
+                    enabled: !alarm.isRinging,
+                    onChanged: ctrl.setPresetSearchQuery,
+                    decoration: InputDecoration(
+                      labelText: 'Search Preset Messages (Boolean & Operators)',
+                      hintText:
+                          'e.g., (coffee OR 咖啡) AND NOT tea, "drink water", water AROUND(4) first, lang:zh',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (ctrl.presetSearchQuery.isNotEmpty)
+                            IconButton(
+                              key: const Key('clear_preset_search_button'),
+                              tooltip: 'Clear preset message search',
+                              icon: const Icon(Icons.clear),
+                              onPressed: alarm.isRinging
+                                  ? null
+                                  : () {
+                                      _presetSearchController.clear();
+                                      ctrl.setPresetSearchQuery('');
+                                    },
+                            ),
+                          IconButton(
+                            key: const Key(
+                              'toggle_preset_search_operators_button',
+                            ),
+                            tooltip: 'Toggle search operator quick-insert chips',
+                            icon: Icon(
+                              _showPresetSearchOperators
+                                  ? Icons.expand_less
+                                  : Icons.tune,
+                            ),
+                            onPressed: alarm.isRinging
+                                ? null
+                                : () {
+                                    setState(() {
+                                      _showPresetSearchOperators =
+                                          !_showPresetSearchOperators;
+                                    });
+                                  },
+                          ),
+                        ],
+                      ),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  if (_showPresetSearchOperators) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final chip in _presetOperatorChips)
+                          ActionChip(
+                            key: Key('preset_search_operator_chip_${chip.key}'),
+                            label: Text(chip.key),
+                            onPressed: alarm.isRinging
+                                ? null
+                                : () => _insertPresetSearchOperator(chip.value),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (hasActiveSearch) ...[
+                    const SizedBox(height: 8),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Showing ${visibleIndices.length} of ${entries.length} '
+                        'preset ${entries.length == 1 ? 'message' : 'messages'}',
+                        key: const Key('preset_search_results_count_text'),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+
+                  if (visibleIndices.isEmpty)
+                    Card(
+                      key: const Key('preset_search_empty_state_card'),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: colorScheme.outline),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'No preset messages match "${ctrl.presetSearchQuery.trim()}".',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: OutlinedButton.icon(
+                                key: const Key(
+                                  'clear_preset_search_empty_button',
+                                ),
+                                onPressed: alarm.isRinging
+                                    ? null
+                                    : () {
+                                        _presetSearchController.clear();
+                                        ctrl.setPresetSearchQuery('');
+                                      },
+                                icon: const Icon(Icons.clear, size: 18),
+                                label: const Text('Clear Search Filter'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
                   // Multi-Entry Preset Spoken Reminder Message Textboxes with Add & Delete Buttons
-                  for (int i = 0; i < entries.length; i++) ...[
+                  for (final i in visibleIndices) ...[
                     Builder(
                       builder: (context) {
                         final entry = entries[i];

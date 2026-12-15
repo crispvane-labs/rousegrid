@@ -6,9 +6,24 @@ import 'package:flutter/services.dart';
 import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
+import '../../search/boolean_query_engine.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
 import '../../voice/voice_bridge.dart';
+
+class _PresetEntrySearchRecord extends SearchableRecord {
+  const _PresetEntrySearchRecord({
+    required this.entryIndex,
+    required super.id,
+    required super.title,
+    required super.body,
+    required super.section,
+    required super.tags,
+    required super.fields,
+  });
+
+  final int entryIndex;
+}
 
 class PresetMessageController extends ChangeNotifier {
   PresetMessageController({
@@ -52,6 +67,7 @@ class PresetMessageController extends ChangeNotifier {
     PresetMessageModel.defaultEnglishCoffeeMessage,
   ];
   int _activeEntryIndex = 0;
+  String _presetSearchQuery = '';
   final Map<String, String?> _entryValidationErrors = <String, String?>{};
   DetectedLanguage _detectedLanguage = LanguageDetector.detect(
     PresetMessageModel.defaultEnglishCoffeeMessage,
@@ -80,6 +96,54 @@ class PresetMessageController extends ChangeNotifier {
   List<PresetMessageEntry> get draftEntries =>
       List<PresetMessageEntry>.unmodifiable(_draftEntries);
   List<String> get savedMessages => List<String>.unmodifiable(_savedMessages);
+  String get presetSearchQuery => _presetSearchQuery;
+
+  /// Returns the zero-based indices into [draftEntries] matching
+  /// [presetSearchQuery] under Rousegrid's core Boolean & search-operator engine.
+  List<int> get filteredDraftEntryIndices {
+    final trimmed = _presetSearchQuery.trim();
+    if (trimmed.isEmpty) {
+      return List<int>.generate(_draftEntries.length, (i) => i);
+    }
+    final records = <_PresetEntrySearchRecord>[];
+    for (int i = 0; i < _draftEntries.length; i++) {
+      final entry = _draftEntries[i];
+      final lang = LanguageDetector.detect(entry.text);
+      final normalizedDraft = PresetMessageModel.normalize(entry.text);
+      final isSavedMatch =
+          i < _savedMessages.length &&
+          PresetMessageModel.normalize(_savedMessages[i]) == normalizedDraft;
+      final inlineTags = SearchableRecord.extractInlineHashtags(entry.text);
+      records.add(
+        _PresetEntrySearchRecord(
+          entryIndex: i,
+          id: entry.id,
+          title: i == 0
+              ? 'Preset Spoken Reminder Message #1'
+              : 'Preset Spoken Reminder Message #${i + 1}',
+          body: entry.text,
+          section: 'preset',
+          tags: inlineTags.toList(),
+          fields: <String, String>{
+            'lang':
+                '${lang.englishName} ${lang.nativeName} ${lang.bcp47Tag}',
+            'index': '${i + 1}',
+            'status': isSavedMatch ? 'saved' : 'unsaved',
+          },
+        ),
+      );
+    }
+    return BooleanQueryEngine.filter(
+      records: records,
+      query: trimmed,
+    ).map((r) => r.entryIndex).toList();
+  }
+
+  void setPresetSearchQuery(String query) {
+    if (_presetSearchQuery == query) return;
+    _presetSearchQuery = query;
+    notifyListeners();
+  }
   int get activeEntryIndex =>
       _activeEntryIndex.clamp(0, _draftEntries.length - 1);
   String get draftMessage => _draftEntries[activeEntryIndex].text;
@@ -621,6 +685,7 @@ class PresetMessageController extends ChangeNotifier {
       PresetMessageModel.defaultEnglishCoffeeMessage,
     ];
     _activeEntryIndex = 0;
+    _presetSearchQuery = '';
     _entryValidationErrors.clear();
     _detectedLanguage = LanguageDetector.detect(
       PresetMessageModel.defaultEnglishCoffeeMessage,
