@@ -1,0 +1,86 @@
+name: Rousegrid Zero-PII & Quality CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Static Analysis, Automated Tests & Zero-PII Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Zero-PII, Local-Path & Secret Guard
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import re
+          import subprocess
+          import sys
+
+          FORBIDDEN = [
+              (re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+/"), "local user-home path"),
+              (re.compile(r"AIza[0-9A-Za-z_-]{35}"), "Google API key"),
+              (re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"), "private key"),
+          ]
+          ALLOWED_EMAILS = {"contributors@users.noreply.github.com"}
+          EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          errors = []
+          for rel in tracked:
+              if rel == ".github/workflows/ci-verify.yml":
+                  continue
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  continue
+              if p.stat().st_size > 25 * 1024 * 1024:
+                  errors.append(f"{rel}: exceeds 25 MB file cap")
+              try:
+                  text = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              for rx, label in FORBIDDEN:
+                  if rx.search(text):
+                      errors.append(f"{rel}: matched forbidden {label}")
+              for em in EMAIL_RE.findall(text):
+                  if em.lower() not in ALLOWED_EMAILS and not em.lower().endswith(".png"):
+                      errors.append(f"{rel}: unexpected email {em}")
+
+          sbom = json.loads(pathlib.Path("sbom.cyclonedx.json").read_text(encoding="utf-8"))
+          assert sbom.get("bomFormat") == "CycloneDX", "Invalid SBOM format"
+          assert len(sbom.get("components", [])) >= 10, "Incomplete SBOM component inventory"
+
+          if errors:
+              for err in errors:
+                  print(f"ERROR: {err}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Zero-PII & CycloneDX SBOM gate passed across {len(tracked)} tracked files.")
+          PY
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run Dart static analysis
+        run: dart analyze --fatal-infos
+
+      - name: Run unit, widget & WCAG 2.2 AA accessibility tests
+        run: flutter test
