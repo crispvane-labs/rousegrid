@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../voice/preset_message_model.dart';
@@ -127,7 +128,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
         liveRegion: true,
         container: true,
         label: 'Wake-up alarm ringing. '
-            '${alarm.phase.statusLabel(spokenLoopCount: alarm.spokenLoopCount)}',
+            '${alarm.phase.statusLabel(spokenLoopCount: alarm.spokenLoopCount, outputMode: alarm.activeOutputMode)}',
         child: Card(
           key: const Key('active_alarm_ringing_card'),
           elevation: 2,
@@ -153,6 +154,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                       child: Text(
                         alarm.phase.statusLabel(
                           spokenLoopCount: alarm.spokenLoopCount,
+                          outputMode: alarm.activeOutputMode,
                         ),
                         key: const Key('alarm_phase_status_text'),
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -185,8 +187,12 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Voice: ${alarm.activeAlarmLanguage.badgeLabel} · '
-                  '2-second silence between repetitions',
+                  alarm.activeOutputMode.playsAudio
+                      ? 'Mode: ${alarm.activeOutputMode.title} · '
+                          'Voice: ${alarm.activeAlarmLanguage.badgeLabel}'
+                      : 'Mode: Vibration Only (0 dB Silent Speaker) · '
+                          'Vibration pulses: ${alarm.vibrationPulseCount}',
+                  key: const Key('active_alarm_output_mode_text'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colorScheme.onErrorContainer,
                   ),
@@ -282,6 +288,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                           alarm.triggerAlarm(
                             presetMessage: ctrl.savedMessage,
                             maxAlertMinutes: ctrl.maxAlertMinutes,
+                            outputMode: ctrl.alarmOutputMode,
                             onBeforeStart: ctrl.markPreviewInterruptedByAlarm,
                           ),
                         );
@@ -444,6 +451,137 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                               ),
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Feature 4: 3-Way Alarm Output Mode Toggle
+                  Card(
+                    key: const Key('alarm_output_mode_card'),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.vibration,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Alarm Output Mode: '
+                                  '${ctrl.alarmOutputMode.title}',
+                                  key: const Key('configured_output_mode_label'),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            ctrl.alarmOutputMode.description,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          for (final mode in AlarmOutputMode.values)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Semantics(
+                                button: true,
+                                selected: ctrl.alarmOutputMode == mode,
+                                label:
+                                    '${mode.title}. ${mode.description}',
+                                child: InkWell(
+                                  key: Key('output_mode_${mode.storageValue}'),
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: alarm.isRinging
+                                      ? null
+                                      : () {
+                                          ctrl.setAlarmOutputMode(mode);
+                                        },
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 52,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: ctrl.alarmOutputMode == mode
+                                            ? colorScheme.secondaryContainer
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: ctrl.alarmOutputMode == mode
+                                              ? colorScheme.primary
+                                              : colorScheme.outlineVariant,
+                                          width: ctrl.alarmOutputMode == mode
+                                              ? 1.8
+                                              : 1.0,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            ctrl.alarmOutputMode == mode
+                                                ? Icons.radio_button_checked
+                                                : Icons.radio_button_off,
+                                            color: ctrl.alarmOutputMode == mode
+                                                ? colorScheme.primary
+                                                : colorScheme.onSurfaceVariant,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  mode.title,
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodyMedium
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                                Text(
+                                                  mode.description,
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: colorScheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),

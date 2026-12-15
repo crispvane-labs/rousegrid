@@ -17,6 +17,8 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   String? lastOnDeviceText;
   String? lastOnDeviceBcp47;
   int playedWavBytesCount = 0;
+  int vibrationPulseCalls = 0;
+  int stopVibrationCalls = 0;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
@@ -84,6 +86,18 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
     lastOnDeviceBcp47 = bcp47Tag;
     eventTrace.add('onDevice:$bcp47Tag:$text:wait=$waitForCompletion');
     if (onPlayHook != null) await onPlayHook!();
+  }
+
+  @override
+  Future<void> triggerVibrationPulse() async {
+    vibrationPulseCalls++;
+    eventTrace.add('vibratePulse');
+  }
+
+  @override
+  Future<void> stopVibration() async {
+    stopVibrationCalls++;
+    eventTrace.add('stopVibration');
   }
 
   @override

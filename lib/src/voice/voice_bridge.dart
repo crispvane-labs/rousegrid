@@ -46,6 +46,8 @@ abstract class VoicePlatformBridge {
     required String bcp47Tag,
     bool waitForCompletion = false,
   });
+  Future<void> triggerVibrationPulse();
+  Future<void> stopVibration();
   Future<void> stopPlayback();
 }
 
@@ -135,6 +137,16 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
       'bcp47Tag': bcp47Tag,
       'waitForCompletion': waitForCompletion,
     });
+  }
+
+  @override
+  Future<void> triggerVibrationPulse() async {
+    await _channel.invokeMethod<void>('triggerVibrationPulse');
+  }
+
+  @override
+  Future<void> stopVibration() async {
+    await _channel.invokeMethod<void>('stopVibration');
   }
 
   @override

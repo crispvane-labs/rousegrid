@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFoundation
 import Flutter
 import UIKit
@@ -168,6 +169,15 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       } catch {
         result(FlutterError(code: "SPEECH_ERROR", message: error.localizedDescription, details: nil))
       }
+
+    case "triggerVibrationPulse":
+      AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+      let generator = UINotificationFeedbackGenerator()
+      generator.notificationOccurred(.warning)
+      result(nil)
+
+    case "stopVibration":
+      result(nil)
 
     case "stopPlayback":
       stopAllOutput()

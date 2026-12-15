@@ -3,9 +3,14 @@ package com.crispvanelabs.rousegrid
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -212,6 +217,16 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            "triggerVibrationPulse" -> {
+                triggerAlarmVibrationPulse()
+                result.success(null)
+            }
+
+            "stopVibration" -> {
+                cancelVibration()
+                result.success(null)
+            }
+
             "stopPlayback" -> {
                 stopAllOutput()
                 result.success(null)
@@ -312,7 +327,44 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun resolveVibrator(): Vibrator? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }
+
+    private fun triggerAlarmVibrationPulse() {
+        try {
+            val vibrator = resolveVibrator() ?: return
+            if (!vibrator.hasVibrator()) return
+            val effect = VibrationEffect.createWaveform(
+                longArrayOf(0L, 260L, 120L, 340L),
+                -1,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+                vibrator.vibrate(effect, attrs)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(effect, alarmAudioAttributes)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelVibration() {
+        try {
+            resolveVibrator()?.cancel()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun stopAllOutput() {
+        cancelVibration()
         pendingUtterance = null
         mediaPlayer?.let { player ->
             try {

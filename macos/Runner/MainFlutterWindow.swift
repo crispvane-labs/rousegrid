@@ -160,6 +160,13 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
         result(nil)
       }
 
+    case "triggerVibrationPulse":
+      NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+      result(nil)
+
+    case "stopVibration":
+      result(nil)
+
     case "stopPlayback":
       stopAllOutput()
       result(nil)

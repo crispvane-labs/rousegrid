@@ -7,6 +7,7 @@ import '../voice/language_detector.dart';
 import '../voice/preset_message_model.dart';
 import '../voice/voice_bridge.dart';
 import 'alarm_chime_generator.dart';
+import 'alarm_output_mode.dart';
 import 'alert_time_limit_model.dart';
 
 enum AlarmRingPhase {
@@ -18,7 +19,41 @@ enum AlarmRingPhase {
 }
 
 extension AlarmRingPhaseLabels on AlarmRingPhase {
-  String statusLabel({required int spokenLoopCount}) {
+  String statusLabel({
+    required int spokenLoopCount,
+    AlarmOutputMode outputMode = AlarmOutputMode.audibleOnly,
+  }) {
+    if (this == AlarmRingPhase.idle) {
+      return 'Alarm idle';
+    }
+    if (outputMode == AlarmOutputMode.vibrationOnly) {
+      switch (this) {
+        case AlarmRingPhase.idle:
+          return 'Alarm idle';
+        case AlarmRingPhase.nonVerbalPair1:
+          return 'Lead-in vibration pulse (1 of 2 · Silent speaker)…';
+        case AlarmRingPhase.nonVerbalPair2:
+          return 'Lead-in vibration pulse (2 of 2 · Silent speaker)…';
+        case AlarmRingPhase.speakingPresetMessage:
+          return 'Vibrating reminder alert (Cycle #$spokenLoopCount · Silent)…';
+        case AlarmRingPhase.twoSecondPause:
+          return '2-second pause before next vibration pulse…';
+      }
+    }
+    if (outputMode == AlarmOutputMode.audibleAndVibration) {
+      switch (this) {
+        case AlarmRingPhase.idle:
+          return 'Alarm idle';
+        case AlarmRingPhase.nonVerbalPair1:
+          return 'Ringing 2 non-verbal alarm sounds + vibration (1 of 2)…';
+        case AlarmRingPhase.nonVerbalPair2:
+          return 'Ringing 2 non-verbal alarm sounds + vibration (2 of 2)…';
+        case AlarmRingPhase.speakingPresetMessage:
+          return 'Speaking reminder + vibration (Repetition #$spokenLoopCount)…';
+        case AlarmRingPhase.twoSecondPause:
+          return '2-second pause before next spoken reminder…';
+      }
+    }
     switch (this) {
       case AlarmRingPhase.idle:
         return 'Alarm idle';
@@ -34,7 +69,8 @@ extension AlarmRingPhaseLabels on AlarmRingPhase {
   }
 }
 
-/// Callback signature used for awaiting the 2-second inter-message silence.
+/// Callback signature used for awaiting the 2-second inter-message silence
+/// and vibration-only cadence intervals.
 typedef CancellablePauseScheduler = Future<void> Function(
   Duration duration,
   Future<void> cancellationSignal,
@@ -58,13 +94,12 @@ typedef MaxDurationTimerFactory = CancellableTimerHandle Function(
   VoidCallback onTimeLimitReached,
 );
 
-/// Deterministic state machine for Feature 2 & Feature 3:
-/// 1. Ring two non-verbal alarm sounds twice (`Pair 1/2` -> `Pair 2/2`).
-/// 2. Speak the user's saved preset message aloud via the phone's speakers
-///    in the language-personalized lifelike female voice.
-/// 3. Wait an exact 2-second silence (`Duration(seconds: 2)`) between each
-///    recurring spoken message on a loop until the user stops the alarm OR
-///    the configured max alert time limit (default: 30 minutes) expires.
+/// Deterministic state machine for Features 2, 3 & 4:
+/// - Supports `Audible Only`, `Audible + Vibration`, and `Vibration Only` (`0 dB` audio).
+/// - Rings two non-verbal alarm sounds twice (and/or lead-in vibration pulses),
+///   loops the personalized female spoken preset message (and/or vibration pulses)
+///   with an exact 2-second silence pause between iterations, and enforces both
+///   manual STOP ALARM and automatic cutoff at `maxAlertMinutes` (default 30 mins).
 class AlarmSequencerController extends ChangeNotifier {
   AlarmSequencerController({
     VoicePlatformBridge? bridge,
@@ -76,13 +111,17 @@ class AlarmSequencerController extends ChangeNotifier {
             maxDurationTimerFactory ?? _defaultMaxDurationTimerFactory;
 
   static const Duration interMessageSilence = Duration(seconds: 2);
+  static const Duration vibrationOnlyBeatDuration =
+      Duration(milliseconds: 800);
 
   final VoicePlatformBridge _bridge;
   final CancellablePauseScheduler _pauseScheduler;
   final MaxDurationTimerFactory _maxDurationTimerFactory;
 
   AlarmRingPhase _phase = AlarmRingPhase.idle;
+  AlarmOutputMode _activeOutputMode = AlarmOutputMode.audibleOnly;
   int _spokenLoopCount = 0;
+  int _vibrationPulseCount = 0;
   int _activeMaxAlertMinutes = AlertTimeLimitModel.defaultMinutes;
   int _remainingSeconds = AlertTimeLimitModel.defaultMinutes * 60;
   bool _stoppedByMaxTimeLimit = false;
@@ -102,8 +141,10 @@ class AlarmSequencerController extends ChangeNotifier {
   Timer? _countdownTicker;
 
   AlarmRingPhase get phase => _phase;
+  AlarmOutputMode get activeOutputMode => _activeOutputMode;
   bool get isRinging => _phase != AlarmRingPhase.idle;
   int get spokenLoopCount => _spokenLoopCount;
+  int get vibrationPulseCount => _vibrationPulseCount;
   int get activeMaxAlertMinutes => _activeMaxAlertMinutes;
   int get remainingSeconds => _remainingSeconds;
   bool get stoppedByMaxTimeLimit => _stoppedByMaxTimeLimit;
@@ -143,11 +184,24 @@ class AlarmSequencerController extends ChangeNotifier {
 
   bool _isTokenActive(int token) => _sessionToken == token && isRinging;
 
-  /// Starts the full Rousegrid wake-up alarm sequence for [presetMessage],
-  /// enforcing automatic audio cutoff after [maxAlertMinutes] (default: 30 mins).
+  Future<void> _emitVibrationPulseIfEnabled() async {
+    if (!_activeOutputMode.triggersVibration) return;
+    _vibrationPulseCount += 1;
+    notifyListeners();
+    try {
+      await _bridge.triggerVibrationPulse();
+    } catch (_) {
+      // Devices without a physical vibration motor degrade gracefully without crashing.
+    }
+  }
+
+  /// Starts the Rousegrid wake-up alarm sequence for [presetMessage] using
+  /// [outputMode] (`Audible Only`, `Audible + Vibration`, or `Vibration Only`)
+  /// and automatic cutoff after [maxAlertMinutes] (default: 30 mins).
   Future<void> triggerAlarm({
     required String presetMessage,
     int maxAlertMinutes = AlertTimeLimitModel.defaultMinutes,
+    AlarmOutputMode outputMode = AlarmOutputMode.audibleOnly,
     Duration? maxDurationOverrideForTesting,
     VoidCallback? onBeforeStart,
     int? maxSpokenLoopsForTesting,
@@ -180,15 +234,17 @@ class AlarmSequencerController extends ChangeNotifier {
 
     _activeAlarmMessage = normalizedMessage;
     _activeAlarmLanguage = language;
+    _activeOutputMode = outputMode;
     _activeMaxAlertMinutes = clampedMinutes;
     _remainingSeconds = effectiveDuration.inSeconds;
     _stoppedByMaxTimeLimit = false;
     _spokenLoopCount = 0;
+    _vibrationPulseCount = 0;
     _errorBanner = null;
     _lastCompletedSummary = null;
     _phase = AlarmRingPhase.nonVerbalPair1;
 
-    // Schedule automatic audio alert cutoff at the configured max time limit.
+    // Schedule automatic alert cutoff at the configured max time limit.
     _cutoffTimer = _maxDurationTimerFactory(effectiveDuration, () {
       if (_isTokenActive(token)) {
         unawaited(
@@ -210,30 +266,59 @@ class AlarmSequencerController extends ChangeNotifier {
 
     notifyListeners();
 
-    final twoSoundsPairWav =
-        AlarmChimeGenerator.buildTwoNonVerbalSoundsPairWav();
+    final Uint8List? twoSoundsPairWav = outputMode.playsAudio
+        ? AlarmChimeGenerator.buildTwoNonVerbalSoundsPairWav()
+        : null;
 
     try {
-      // 1. Ring two non-verbal alarm sounds — First time (1 of 2).
-      await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+      // 1. Lead-in cue — First time (1 of 2).
+      await _emitVibrationPulseIfEnabled();
+      if (!_isTokenActive(token)) return;
+      if (outputMode.playsAudio && twoSoundsPairWav != null) {
+        await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+      } else {
+        await _pauseScheduler(
+          vibrationOnlyBeatDuration,
+          cancelCompleter.future,
+        );
+      }
       if (!_isTokenActive(token)) return;
 
-      // 2. Ring two non-verbal alarm sounds — Second time (2 of 2).
+      // 2. Lead-in cue — Second time (2 of 2).
       _phase = AlarmRingPhase.nonVerbalPair2;
       notifyListeners();
-      await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+      await _emitVibrationPulseIfEnabled();
+      if (!_isTokenActive(token)) return;
+      if (outputMode.playsAudio && twoSoundsPairWav != null) {
+        await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+      } else {
+        await _pauseScheduler(
+          vibrationOnlyBeatDuration,
+          cancelCompleter.future,
+        );
+      }
       if (!_isTokenActive(token)) return;
 
-      // 3. Loop: Speak preset message aloud -> 2 seconds silence -> repeat.
+      // 3. Loop: Spoken message (and/or vibration pulse) -> 2 seconds pause -> repeat.
       while (_isTokenActive(token)) {
         _spokenLoopCount += 1;
         _phase = AlarmRingPhase.speakingPresetMessage;
         notifyListeners();
 
-        await _speakSingleIterationAndWait(
-          message: normalizedMessage,
-          language: language,
-        );
+        await _emitVibrationPulseIfEnabled();
+        if (!_isTokenActive(token)) return;
+
+        if (outputMode.playsAudio) {
+          await _speakSingleIterationAndWait(
+            message: normalizedMessage,
+            language: language,
+          );
+        } else {
+          await _pauseScheduler(
+            vibrationOnlyBeatDuration,
+            cancelCompleter.future,
+          );
+        }
         if (!_isTokenActive(token)) return;
 
         if (maxSpokenLoopsForTesting != null &&
@@ -259,7 +344,7 @@ class AlarmSequencerController extends ChangeNotifier {
       if (_sessionToken == token) {
         await _stopInternal(recordSummary: false, stoppedByTimeLimit: false);
         _errorBanner =
-            'Alarm audio encountered an unexpected interruption. Tap Trigger Alarm to retry.';
+            'Alarm encountered an unexpected interruption. Tap Trigger Alarm to retry.';
         notifyListeners();
       }
     }
@@ -294,8 +379,8 @@ class AlarmSequencerController extends ChangeNotifier {
     );
   }
 
-  /// Immediately halts all non-verbal chimes, spoken voice playback, and
-  /// pending 2-second loop / max-duration cutoff timers.
+  /// Immediately halts all non-verbal chimes, spoken voice playback, vibration
+  /// waveforms, and pending 2-second loop / max-duration cutoff timers.
   Future<void> stopAlarm() async {
     await _stopInternal(recordSummary: true, stoppedByTimeLimit: false);
   }
@@ -307,6 +392,7 @@ class AlarmSequencerController extends ChangeNotifier {
     final bool wasRinging = isRinging;
     final int completedLoops = _spokenLoopCount;
     final int configuredLimit = _activeMaxAlertMinutes;
+    final AlarmOutputMode modeAtStop = _activeOutputMode;
     _sessionToken += 1;
     _phase = AlarmRingPhase.idle;
 
@@ -317,13 +403,25 @@ class AlarmSequencerController extends ChangeNotifier {
 
     final completer = _cancelCompleter;
     _cancelCompleter = null;
+
     if (wasRinging) {
       _stoppedByMaxTimeLimit = stoppedByTimeLimit;
       if (stoppedByTimeLimit) {
         _remainingSeconds = 0;
       }
       if (recordSummary) {
-        if (stoppedByTimeLimit) {
+        if (modeAtStop == AlarmOutputMode.vibrationOnly) {
+          if (stoppedByTimeLimit) {
+            _lastCompletedSummary =
+                'Vibration-only alert automatically stopped after reaching the '
+                '$configuredLimit-minute max time limit.';
+          } else {
+            _lastCompletedSummary = completedLoops > 0
+                ? 'Vibration-only alarm stopped after $completedLoops vibration '
+                    '${completedLoops == 1 ? 'cycle' : 'cycles'}.'
+                : 'Vibration-only alarm stopped during lead-in pulse.';
+          }
+        } else if (stoppedByTimeLimit) {
           _lastCompletedSummary =
               'Audio alert automatically stopped after reaching the '
               '$configuredLimit-minute max time limit.';
@@ -338,10 +436,20 @@ class AlarmSequencerController extends ChangeNotifier {
         completer.complete();
       }
       notifyListeners();
-      try {
-        await _bridge.stopPlayback();
-      } catch (_) {
-        // Safe to ignore when tearing down audio.
+
+      if (modeAtStop.triggersVibration) {
+        try {
+          await _bridge.stopVibration();
+        } catch (_) {
+          // Safe to ignore when tearing down vibration.
+        }
+      }
+      if (modeAtStop.playsAudio) {
+        try {
+          await _bridge.stopPlayback();
+        } catch (_) {
+          // Safe to ignore when tearing down audio.
+        }
       }
     } else {
       if (completer != null && !completer.isCompleted) {

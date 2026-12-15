@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
@@ -21,6 +22,8 @@ class PresetMessageController extends ChangeNotifier {
   static const String _themeModeStorageKey = 'rousegrid.theme_mode.v1';
   static const String _maxAlertMinutesStorageKey =
       'rousegrid.max_alert_minutes.v1';
+  static const String _alarmOutputModeStorageKey =
+      'rousegrid.alarm_output_mode.v1';
 
   static const String _envGeminiApiKey = String.fromEnvironment(
     'GEMINI_API_KEY',
@@ -43,6 +46,7 @@ class PresetMessageController extends ChangeNotifier {
   String _userApiKey = '';
   String _themeModeName = 'system';
   int _maxAlertMinutes = AlertTimeLimitModel.defaultMinutes;
+  AlarmOutputMode _alarmOutputMode = AlarmOutputMode.audibleOnly;
 
   String? _validationError;
   String? _statusBanner;
@@ -59,6 +63,7 @@ class PresetMessageController extends ChangeNotifier {
   String get userApiKey => _userApiKey;
   String get themeModeName => _themeModeName;
   int get maxAlertMinutes => _maxAlertMinutes;
+  AlarmOutputMode get alarmOutputMode => _alarmOutputMode;
   String? get validationError => _validationError;
   String? get statusBanner => _statusBanner;
   bool get statusIsWarning => _statusIsWarning;
@@ -80,12 +85,18 @@ class PresetMessageController extends ChangeNotifier {
       final storedKey = await _bridge.loadString(_apiKeyStorageKey);
       final storedTheme = await _bridge.loadString(_themeModeStorageKey);
       final storedLimit = await _bridge.loadString(_maxAlertMinutesStorageKey);
+      final storedOutputMode = await _bridge.loadString(
+        _alarmOutputModeStorageKey,
+      );
 
       if (storedLimit != null) {
         final limitValidation = AlertTimeLimitModel.validateDigits(storedLimit);
         if (limitValidation.isValid && limitValidation.minutes != null) {
           _maxAlertMinutes = limitValidation.minutes!;
         }
+      }
+      if (storedOutputMode != null) {
+        _alarmOutputMode = AlarmOutputMode.fromStorage(storedOutputMode);
       }
 
       if (storedMsg != null &&
@@ -158,6 +169,18 @@ class PresetMessageController extends ChangeNotifier {
     _statusBanner = null;
     _statusIsWarning = false;
     updateDraftMessage(presetText);
+  }
+
+  Future<void> setAlarmOutputMode(AlarmOutputMode mode) async {
+    _alarmOutputMode = mode;
+    _statusIsWarning = false;
+    _statusBanner = 'Alarm output mode set to: ${mode.title}.';
+    notifyListeners();
+    try {
+      await _bridge.saveString(_alarmOutputModeStorageKey, mode.storageValue);
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
   }
 
   Future<bool> setMaxAlertMinutes(int minutes) async {
