@@ -9,6 +9,7 @@ import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../alarm/device_timezone_info.dart';
 import '../../alarm/focus_dnd_status.dart';
 import '../../interop/preset_markdown_codec.dart';
+import '../../interop/rousegrid_portability_codec.dart';
 import '../../search/boolean_query_engine.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
@@ -1070,6 +1071,154 @@ class PresetMessageController extends ChangeNotifier {
     _apiKeySaveDebounce = Timer(const Duration(milliseconds: 300), () {
       _bridge.saveSecret(_apiKeyStorageKey, snapshot).catchError((_) {});
     });
+  }
+
+  /// Exports Rousegrid's zero-PII offline backup bundle (`rousegrid-backup.json`)
+  /// via the OS document save dialog (`Offline Data Portability`).
+  ///
+  /// Returns a user-facing summary message on success or error, or `null` if
+  /// the user dismissed the picker without saving.
+  Future<String?> exportOfflineBackup() async {
+    final jsonPayload = RousegridPortabilityCodec.encodeBackupJson(
+      savedMessages: _savedMessages,
+      dailySchedule: _dailySchedule,
+      maxAlertMinutes: _maxAlertMinutes,
+      alarmOutputMode: _alarmOutputMode,
+      themeModeName: _themeModeName,
+    );
+    try {
+      final exported = await _bridge.exportOfflineBackup(
+        jsonContent: jsonPayload,
+        suggestedFileName: RousegridPortabilityCodec.canonicalBackupFileName,
+      );
+      if (exported == null) return null;
+      if (exported) {
+        final msg =
+            'Exported offline Rousegrid backup (${_savedMessages.length} '
+            '${_savedMessages.length == 1 ? 'preset message' : 'preset messages'} '
+            '& alarm schedule; zero API keys or PII).';
+        _statusIsWarning = false;
+        _statusBanner = msg;
+        if (!_isDisposed) notifyListeners();
+        return msg;
+      }
+      const errMsg = 'Could not write offline backup file to the selected location.';
+      _statusIsWarning = true;
+      _statusBanner = errMsg;
+      if (!_isDisposed) notifyListeners();
+      return errMsg;
+    } on PlatformException catch (e) {
+      final errMsg =
+          'Export failed (${e.message ?? e.code}). Verify storage access and retry.';
+      _statusIsWarning = true;
+      _statusBanner = errMsg;
+      if (!_isDisposed) notifyListeners();
+      return errMsg;
+    } catch (_) {
+      const errMsg = 'Could not export offline backup file.';
+      _statusIsWarning = true;
+      _statusBanner = errMsg;
+      if (!_isDisposed) notifyListeners();
+      return errMsg;
+    }
+  }
+
+  /// Imports and restores a Rousegrid `.json` offline backup bundle (or `.md`
+  /// Markdown reminder file) via the OS document open dialog (`Offline Data Portability`).
+  Future<String?> importOfflineBackup() async {
+    try {
+      final rawText = await _bridge.importOfflineBackup();
+      if (rawText == null) return null;
+      return await restoreFromPortabilityPayload(rawText);
+    } on PlatformException catch (e) {
+      final errMsg =
+          'Import rejected (${e.message ?? e.code}). Ensure the file is under 2 MB and valid UTF-8.';
+      _statusIsWarning = true;
+      _statusBanner = errMsg;
+      if (!_isDisposed) notifyListeners();
+      return errMsg;
+    } catch (_) {
+      const errMsg = 'Could not read selected backup file.';
+      _statusIsWarning = true;
+      _statusBanner = errMsg;
+      if (!_isDisposed) notifyListeners();
+      return errMsg;
+    }
+  }
+
+  /// Validates and applies a raw UTF-8 backup payload (`.json` or `.md`) to
+  /// Rousegrid's local state, storage, Markdown live-sync mirror, and armed OS alarm.
+  Future<String> restoreFromPortabilityPayload(String rawText) async {
+    try {
+      final snapshot = RousegridPortabilityCodec.decodeImportPayload(rawText);
+      if (snapshot.maxAlertMinutes != null) {
+        _maxAlertMinutes = snapshot.maxAlertMinutes!;
+        try {
+          await _bridge.saveString(
+            _maxAlertMinutesStorageKey,
+            '$_maxAlertMinutes',
+          );
+        } catch (_) {}
+      }
+      if (snapshot.alarmOutputMode != null) {
+        _alarmOutputMode = snapshot.alarmOutputMode!;
+        try {
+          await _bridge.saveString(
+            _alarmOutputModeStorageKey,
+            _alarmOutputMode.storageValue,
+          );
+        } catch (_) {}
+      }
+      if (snapshot.themeModeName != null) {
+        _themeModeName = snapshot.themeModeName!;
+        try {
+          await _bridge.saveString(_themeModeStorageKey, _themeModeName);
+        } catch (_) {}
+      }
+      if (snapshot.dailySchedule != null) {
+        _dailySchedule = snapshot.dailySchedule!;
+        try {
+          await _bridge.saveString(
+            _dailyScheduleStorageKey,
+            _dailySchedule.toStorageJson(),
+          );
+        } catch (_) {}
+      }
+      await _applySyncedMarkdownMessages(
+        snapshot.presetMessages,
+        persistPrefs: true,
+      );
+      try {
+        _markdownSyncStatus = await _bridge.writeMarkdownPresetMessages(
+          PresetMarkdownCodec.serializeMessages(snapshot.presetMessages),
+        );
+      } catch (_) {}
+      if (!_dailySchedule.isEnabled) {
+        try {
+          await _bridge.cancelNativeDailyAlarm();
+        } catch (_) {}
+      }
+      final summary =
+          'Imported ${snapshot.presetMessages.length} '
+          '${snapshot.presetMessages.length == 1 ? 'preset message' : 'preset messages'} '
+          'and restored local Rousegrid settings.';
+      _statusIsWarning = false;
+      _statusBanner = summary;
+      if (!_isDisposed) notifyListeners();
+      return summary;
+    } on FormatException catch (e) {
+      final errMsg = 'Import failed: ${e.message}';
+      _statusIsWarning = true;
+      _statusBanner = errMsg;
+      if (!_isDisposed) notifyListeners();
+      return errMsg;
+    } catch (_) {
+      const errMsg = 'Import failed: unrecognized backup format.';
+      _statusIsWarning = true;
+      _statusBanner = errMsg;
+      if (!_isDisposed) notifyListeners();
+      return errMsg;
+    }
   }
 
   /// Clears all cached audio files, Keychain/Keystore API keys, armed OS schedules,

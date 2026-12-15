@@ -49,6 +49,12 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   int markdownSyncNowCalls = 0;
   int markdownChooseFolderCalls = 0;
   int markdownResetFolderCalls = 0;
+  String? lastExportedBackupJson;
+  String? lastExportedSuggestedFileName;
+  bool? simulatedExportResult = true;
+  String? nextSimulatedImportBackupPayload;
+  int exportBackupCalls = 0;
+  int importBackupCalls = 0;
   Future<void> Function()? nativeAlarmTriggerHandler;
   void Function(double volumeLevel)? deviceVolumeChangedHandler;
   void Function(DeviceTimeZoneInfo info)? deviceTimeZoneChangedHandler;
@@ -323,6 +329,23 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   void emitSimulatedExternalMarkdownEdit(String externalMarkdown) {
     simulatedMarkdownContent = externalMarkdown;
     markdownPresetSyncedHandler?.call(_currentFakeMarkdownStatus());
+  }
+
+  @override
+  Future<bool?> exportOfflineBackup({
+    required String jsonContent,
+    String suggestedFileName = 'rousegrid-backup.json',
+  }) async {
+    exportBackupCalls++;
+    lastExportedBackupJson = jsonContent;
+    lastExportedSuggestedFileName = suggestedFileName;
+    return simulatedExportResult;
+  }
+
+  @override
+  Future<String?> importOfflineBackup() async {
+    importBackupCalls++;
+    return nextSimulatedImportBackupPayload;
   }
 
   @override

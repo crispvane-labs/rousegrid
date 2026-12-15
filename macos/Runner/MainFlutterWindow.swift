@@ -388,6 +388,50 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
         DispatchQueue.main.async { result(status) }
       }
 
+    case "exportOfflineBackup":
+      guard let jsonContent = args["jsonContent"] as? String, !jsonContent.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing backup payload", details: nil))
+        return
+      }
+      let suggestedName = ((args["suggestedFileName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? "rousegrid-backup.json"
+      let panel = NSSavePanel()
+      panel.canCreateDirectories = true
+      panel.nameFieldStringValue = (suggestedName as NSString).lastPathComponent
+      if panel.runModal() == .OK, let url = panel.url {
+        do {
+          try jsonContent.data(using: .utf8)?.write(to: url, options: [.atomic])
+          result(true)
+        } catch {
+          result(FlutterError(code: "IO_ERROR", message: error.localizedDescription, details: nil))
+        }
+      } else {
+        result(nil)
+      }
+
+    case "importOfflineBackup":
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = true
+      panel.canChooseDirectories = false
+      panel.allowsMultipleSelection = false
+      if panel.runModal() == .OK, let url = panel.url {
+        do {
+          let data = try Data(contentsOf: url)
+          if data.count > 2 * 1024 * 1024 {
+            result(FlutterError(code: "PAYLOAD_TOO_LARGE", message: "Selected backup exceeds 2 MB limit.", details: nil))
+            return
+          }
+          guard let text = String(data: data, encoding: .utf8) else {
+            result(FlutterError(code: "ENCODING_ERROR", message: "Backup file must be valid UTF-8.", details: nil))
+            return
+          }
+          result(text)
+        } catch {
+          result(FlutterError(code: "IO_ERROR", message: error.localizedDescription, details: nil))
+        }
+      } else {
+        result(nil)
+      }
+
     case "consumePendingAlarmTrigger":
       if macDoNotDisturbActive {
         pendingNativeAlarmLaunch = false

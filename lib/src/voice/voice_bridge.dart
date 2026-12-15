@@ -106,6 +106,11 @@ abstract class VoicePlatformBridge {
   void setMarkdownPresetSyncedHandler(
     void Function(MarkdownSyncStatus status)? handler,
   ) {}
+  Future<bool?> exportOfflineBackup({
+    required String jsonContent,
+    String suggestedFileName = 'rousegrid-backup.json',
+  }) async => null;
+  Future<String?> importOfflineBackup() async => null;
   Future<bool> consumePendingAlarmTrigger() async => false;
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
@@ -406,6 +411,22 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   ) {
     _markdownPresetSyncedHandler = handler;
     _refreshMethodCallHandler();
+  }
+
+  @override
+  Future<bool?> exportOfflineBackup({
+    required String jsonContent,
+    String suggestedFileName = 'rousegrid-backup.json',
+  }) async {
+    return _channel.invokeMethod<bool>('exportOfflineBackup', {
+      'jsonContent': jsonContent,
+      'suggestedFileName': suggestedFileName,
+    });
+  }
+
+  @override
+  Future<String?> importOfflineBackup() async {
+    return _channel.invokeMethod<String>('importOfflineBackup');
   }
 
   @override

@@ -35,9 +35,18 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   private var audioPlayer: AVAudioPlayer?
   private weak var activeUtterance: AVSpeechUtterance?
   private let speechSynthesizer = AVSpeechSynthesizer()
+  private enum PickerOperation {
+    case none
+    case markdownFolder
+    case exportBackup(tempUrl: URL)
+    case importBackup
+  }
+
   private var pendingPlaybackCompletion: FlutterResult?
   private var pendingFolderPickResult: FlutterResult?
   private var pendingFolderPickSeedMarkdown: String = ""
+  private var pendingPickerOperation: PickerOperation = .none
+  private var pendingPortabilityResult: FlutterResult?
   private weak var methodChannel: FlutterMethodChannel?
   private var pendingNativeAlarmLaunch: Bool = false
   private var volumeObservation: NSKeyValueObservation?
@@ -388,6 +397,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
           result(nil)
           return
         }
+        pendingPickerOperation = .markdownFolder
         pendingFolderPickResult = result
         pendingFolderPickSeedMarkdown = (args["seedMarkdown"] as? String) ?? ""
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
@@ -406,6 +416,54 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
         guard let self = self else { return }
         let status = self.writeMarkdownLocked(markdown)
         DispatchQueue.main.async { result(status) }
+      }
+
+    case "exportOfflineBackup":
+      guard let jsonContent = args["jsonContent"] as? String, !jsonContent.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing backup payload", details: nil))
+        return
+      }
+      let suggestedName = ((args["suggestedFileName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? "rousegrid-backup.json"
+      if #available(iOS 14.0, *) {
+        guard let rootVc = UIApplication.shared.connectedScenes
+          .compactMap({ $0 as? UIWindowScene })
+          .flatMap({ $0.windows })
+          .first(where: { $0.isKeyWindow })?.rootViewController else {
+          result(nil)
+          return
+        }
+        let tempUrl = FileManager.default.temporaryDirectory.appendingPathComponent((suggestedName as NSString).lastPathComponent)
+        do {
+          try jsonContent.data(using: .utf8)?.write(to: tempUrl, options: [.atomic])
+          pendingPickerOperation = .exportBackup(tempUrl: tempUrl)
+          pendingPortabilityResult = result
+          let picker = UIDocumentPickerViewController(forExporting: [tempUrl], asCopy: true)
+          picker.delegate = self
+          rootVc.present(picker, animated: true)
+        } catch {
+          result(FlutterError(code: "IO_ERROR", message: error.localizedDescription, details: nil))
+        }
+      } else {
+        result(nil)
+      }
+
+    case "importOfflineBackup":
+      if #available(iOS 14.0, *) {
+        guard let rootVc = UIApplication.shared.connectedScenes
+          .compactMap({ $0 as? UIWindowScene })
+          .flatMap({ $0.windows })
+          .first(where: { $0.isKeyWindow })?.rootViewController else {
+          result(nil)
+          return
+        }
+        pendingPickerOperation = .importBackup
+        pendingPortabilityResult = result
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .plainText])
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        rootVc.present(picker, animated: true)
+      } else {
+        result(nil)
       }
 
     case "consumePendingAlarmTrigger":
@@ -557,6 +615,49 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    let op = pendingPickerOperation
+    pendingPickerOperation = .none
+    switch op {
+    case .exportBackup(let tempUrl):
+      try? FileManager.default.removeItem(at: tempUrl)
+      let cb = pendingPortabilityResult
+      pendingPortabilityResult = nil
+      cb?(!urls.isEmpty)
+      return
+
+    case .importBackup:
+      let cb = pendingPortabilityResult
+      pendingPortabilityResult = nil
+      guard let fileUrl = urls.first else {
+        cb?(nil)
+        return
+      }
+      let accessed = fileUrl.startAccessingSecurityScopedResource()
+      defer {
+        if accessed {
+          fileUrl.stopAccessingSecurityScopedResource()
+        }
+      }
+      do {
+        let data = try Data(contentsOf: fileUrl)
+        if data.count > 2 * 1024 * 1024 {
+          cb?(FlutterError(code: "PAYLOAD_TOO_LARGE", message: "Selected backup exceeds 2 MB limit.", details: nil))
+          return
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
+          cb?(FlutterError(code: "ENCODING_ERROR", message: "Backup file must be valid UTF-8.", details: nil))
+          return
+        }
+        cb?(text)
+      } catch {
+        cb?(FlutterError(code: "IO_ERROR", message: error.localizedDescription, details: nil))
+      }
+      return
+
+    case .markdownFolder, .none:
+      break
+    }
+
     let callback = pendingFolderPickResult
     let seed = pendingFolderPickSeedMarkdown
     pendingFolderPickResult = nil
@@ -581,6 +682,16 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    let op = pendingPickerOperation
+    pendingPickerOperation = .none
+    if case .exportBackup(let tempUrl) = op {
+      try? FileManager.default.removeItem(at: tempUrl)
+    }
+    if let portCb = pendingPortabilityResult {
+      pendingPortabilityResult = nil
+      portCb(nil)
+      return
+    }
     let callback = pendingFolderPickResult
     pendingFolderPickResult = nil
     pendingFolderPickSeedMarkdown = ""

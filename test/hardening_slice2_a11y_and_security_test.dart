@@ -307,7 +307,34 @@ void main() {
 
         await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('clear_local_data_menu_item')));
+        final settingsScrollable = find.descendant(
+          of: find.byKey(const Key('rousegrid_unified_settings_screen')),
+          matching: find.byType(Scrollable),
+        );
+        final zeroPiiSectionBtn = find.byKey(
+          const Key('settings_section_button_zero_pii_local_first_privacy'),
+        );
+        await tester.scrollUntilVisible(
+          zeroPiiSectionBtn,
+          150,
+          scrollable: settingsScrollable,
+        );
+        await tester.ensureVisible(zeroPiiSectionBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(zeroPiiSectionBtn);
+        await tester.pumpAndSettle();
+
+        final clearDataBtn = find.byKey(
+          const Key('settings_clear_local_data_button'),
+        );
+        await tester.scrollUntilVisible(
+          clearDataBtn,
+          120,
+          scrollable: settingsScrollable,
+        );
+        await tester.ensureVisible(clearDataBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(clearDataBtn);
         await tester.pumpAndSettle();
 
         expect(

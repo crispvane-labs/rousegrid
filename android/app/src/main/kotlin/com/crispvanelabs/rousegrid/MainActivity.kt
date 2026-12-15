@@ -62,6 +62,9 @@ class MainActivity : FlutterActivity() {
     private var pendingPlaybackResult: MethodChannel.Result? = null
     private var pendingFolderPickResult: MethodChannel.Result? = null
     private var pendingFolderPickSeedMarkdown: String = ""
+    private var pendingExportBackupResult: MethodChannel.Result? = null
+    private var pendingExportBackupPayload: String = ""
+    private var pendingImportBackupResult: MethodChannel.Result? = null
     private var volumeReceiverRegistered: Boolean = false
     private var clockReceiverRegistered: Boolean = false
     private val markdownCallExecutor = Executors.newSingleThreadExecutor { r ->
@@ -751,6 +754,59 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            "exportOfflineBackup" -> {
+                if (pendingExportBackupResult != null) {
+                    result.error("BUSY", "Backup export dialog already open", null)
+                    return
+                }
+                val jsonContent = call.argument<String>("jsonContent") ?: ""
+                val suggestedFileName =
+                    (call.argument<String>("suggestedFileName")?.trim()?.takeIf { it.isNotEmpty() })
+                        ?: "rousegrid-backup.json"
+                if (jsonContent.isBlank()) {
+                    result.error("INVALID_ARGS", "Missing backup payload", null)
+                    return
+                }
+                pendingExportBackupResult = result
+                pendingExportBackupPayload = jsonContent
+                try {
+                    val exportIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, suggestedFileName)
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(exportIntent, REQ_EXPORT_OFFLINE_BACKUP)
+                } catch (e: Exception) {
+                    pendingExportBackupResult = null
+                    pendingExportBackupPayload = ""
+                    result.error("PICKER_ERROR", e.message, null)
+                }
+            }
+
+            "importOfflineBackup" -> {
+                if (pendingImportBackupResult != null) {
+                    result.error("BUSY", "Backup import dialog already open", null)
+                    return
+                }
+                pendingImportBackupResult = result
+                try {
+                    val importIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(
+                            Intent.EXTRA_MIME_TYPES,
+                            arrayOf("application/json", "text/markdown", "text/plain"),
+                        )
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(importIntent, REQ_IMPORT_OFFLINE_BACKUP)
+                } catch (e: Exception) {
+                    pendingImportBackupResult = null
+                    result.error("PICKER_ERROR", e.message, null)
+                }
+            }
+
             "consumePendingAlarmTrigger" -> {
                 if (RousegridAlarmScheduler.isFocusOrDoNotDisturbActive(applicationContext)) {
                     pendingNativeAlarmLaunch = false
@@ -945,7 +1001,86 @@ class MainActivity : FlutterActivity() {
                 val status = markdownSyncManager.onSafFolderPicked(treeUri, seed)
                 mainHandler.post { callback.success(status) }
             }
+        } else if (requestCode == REQ_EXPORT_OFFLINE_BACKUP) {
+            val callback = pendingExportBackupResult
+            val payload = pendingExportBackupPayload
+            pendingExportBackupResult = null
+            pendingExportBackupPayload = ""
+            if (callback == null) return
+            val docUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (docUri == null) {
+                callback.success(null)
+                return
+            }
+            markdownCallExecutor.execute {
+                val ok = writeBackupToSafUri(docUri, payload)
+                mainHandler.post { callback.success(ok) }
+            }
+        } else if (requestCode == REQ_IMPORT_OFFLINE_BACKUP) {
+            val callback = pendingImportBackupResult
+            pendingImportBackupResult = null
+            if (callback == null) return
+            val docUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (docUri == null) {
+                callback.success(null)
+                return
+            }
+            markdownCallExecutor.execute {
+                try {
+                    val text = readBoundedUtf8FromSafUri(docUri, MAX_PORTABILITY_IMPORT_BYTES)
+                    mainHandler.post { callback.success(text) }
+                } catch (e: IllegalArgumentException) {
+                    mainHandler.post { callback.error("PAYLOAD_TOO_LARGE", e.message, null) }
+                } catch (e: Exception) {
+                    mainHandler.post { callback.error("IO_ERROR", e.message, null) }
+                }
+            }
         }
+    }
+
+    private fun writeBackupToSafUri(uri: Uri, content: String): Boolean {
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        val modes = listOf("wt", "rwt", "w")
+        for (mode in modes) {
+            try {
+                contentResolver.openOutputStream(uri, mode)?.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                    return true
+                }
+            } catch (_: IllegalArgumentException) {
+            } catch (_: Exception) {
+                return false
+            }
+        }
+        return try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(bytes)
+                out.flush()
+                true
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readBoundedUtf8FromSafUri(uri: Uri, maxBytes: Int): String {
+        contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(8192)
+            val out = java.io.ByteArrayOutputStream()
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalArgumentException("Selected backup exceeds 2 MB limit.")
+                }
+                out.write(buffer, 0, read)
+            }
+            return String(out.toByteArray(), Charsets.UTF_8)
+        }
+        throw java.io.IOException("Unable to open selected backup document.")
     }
 
     override fun onRequestPermissionsResult(
@@ -1020,6 +1155,9 @@ class MainActivity : FlutterActivity() {
         private const val KEYSTORE_ALIAS = "rousegrid_secret_aes_v1"
         private const val REQ_POST_NOTIFICATIONS = 8809
         private const val REQ_OPEN_MARKDOWN_FOLDER_TREE = 8810
+        private const val REQ_EXPORT_OFFLINE_BACKUP = 8811
+        private const val REQ_IMPORT_OFFLINE_BACKUP = 8812
+        private const val MAX_PORTABILITY_IMPORT_BYTES = 2 * 1024 * 1024
         private const val MAX_WAV_BYTES = 10 * 1024 * 1024
         private val CACHE_FILENAME_REGEX = Regex("^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$")
     }

@@ -89,7 +89,7 @@ void main() {
   });
 
   testWidgets(
-    'Feature 6 UI orders Help before Settings alphabetically, keeps Search Help fixed at top, and filters topics live',
+    'Unified single Settings button integrates Help, keeps Search Settings fixed at top, and filters sections live',
     (WidgetTester tester) async {
       final bridge = FakeVoicePlatformBridge();
       final controller = PresetMessageController(bridge: bridge);
@@ -98,49 +98,54 @@ void main() {
       await tester.pumpWidget(RousegridApp(controller: controller));
       await tester.pumpAndSettle();
 
-      final helpBtn = find.byKey(const Key('menu_bar_help_button'));
+      // Separate 'Help' button is integrated into the single 'Settings' button.
+      expect(find.byKey(const Key('menu_bar_help_button')), findsNothing);
       final settingsBtn = find.byKey(const Key('menu_bar_settings_button'));
-      expect(helpBtn, findsOneWidget);
       expect(settingsBtn, findsOneWidget);
 
-      // Alphabetical order on menu bar row: Help appears left of Settings.
-      expect(
-        tester.getTopLeft(helpBtn).dx,
-        lessThan(tester.getTopLeft(settingsBtn).dx),
-      );
-
-      // Open Help menu -> Search Help is fixed as the top item.
-      await tester.tap(helpBtn);
-      await tester.pumpAndSettle();
-      final searchHelpItem = find.byKey(const Key('help_menu_item_search_help'));
-      final featuresItem = find.byKey(
-        const Key('help_menu_item_features_and_usage'),
-      );
-      expect(searchHelpItem, findsOneWidget);
-      expect(featuresItem, findsOneWidget);
-      expect(
-        tester.getTopLeft(searchHelpItem).dy,
-        lessThan(tester.getTopLeft(featuresItem).dy),
-      );
-
-      // Tap Insert Search Operator -> opens dialog with operator chips & Search Help box.
-      await tester.tap(
-        find.byKey(const Key('help_menu_item_insert_search_operator')),
-      );
+      await tester.tap(settingsBtn);
       await tester.pumpAndSettle();
 
-      final searchField = find.byKey(const Key('help_search_textfield'));
+      // Search Settings is fixed as the top nested button above About.
+      final searchSettingsBtn = find.byKey(
+        const Key('settings_search_toggle_button'),
+      );
+      final aboutBtn = find.byKey(
+        const Key('settings_section_button_about'),
+      );
+      expect(searchSettingsBtn, findsOneWidget);
+      expect(aboutBtn, findsOneWidget);
+      expect(
+        tester.getTopLeft(searchSettingsBtn).dy,
+        lessThan(tester.getTopLeft(aboutBtn).dy),
+      );
+
+      // Expand Search Settings, toggle operator chips, and filter sections live.
+      await tester.tap(searchSettingsBtn);
+      await tester.pumpAndSettle();
+
+      final searchField = find.byKey(const Key('settings_search_textfield'));
       expect(searchField, findsOneWidget);
-      await tester.enterText(searchField, 'section:privacy AND zero-pii');
+      await tester.tap(
+        find.byKey(const Key('toggle_settings_operator_bar_button')),
+      );
       await tester.pumpAndSettle();
-
-      expect(find.text('1 matching topic'), findsOneWidget);
       expect(
-        find.byKey(const Key('help_topic_card_privacy_and_security')),
+        find.byKey(const Key('settings_insert_operator_chip_AND')),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const Key('close_help_dialog_button')));
+      await tester.enterText(searchField, 'section:privacy AND masvs');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Matching sections: 1'), findsOneWidget);
+      // Single match auto-expands Privacy & Security card!
+      expect(
+        find.byKey(const Key('settings_section_card_privacy_and_security')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('close_settings_screen_button')));
       await tester.pumpAndSettle();
       expect(searchField, findsNothing);
     },

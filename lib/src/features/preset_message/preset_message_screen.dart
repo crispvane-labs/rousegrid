@@ -11,8 +11,7 @@ import '../../interop/preset_markdown_codec.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
 import '../calendar_alarm/edit_calendar_event_sheet.dart';
-import '../help/help_center_dialog.dart';
-import '../help/help_topics_repository.dart';
+import '../settings/rousegrid_settings_screen.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import 'preset_message_controller.dart';
@@ -213,9 +212,12 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     super.dispose();
   }
 
-  Future<void> _confirmAndClearLocalData() async {
+  Future<void> _confirmAndClearLocalData({
+    BuildContext? dialogHostContext,
+  }) async {
+    final hostContext = dialogHostContext ?? context;
     final confirmed = await showDialog<bool>(
-      context: context,
+      context: hostContext,
       builder: (dialogContext) {
         return AlertDialog(
           key: const Key('confirm_clear_local_data_dialog'),
@@ -457,39 +459,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
         );
       },
     );
-  }
-
-  IconData _themeIcon(String mode) {
-    switch (mode) {
-      case 'light':
-        return Icons.light_mode;
-      case 'dark':
-        return Icons.dark_mode;
-      default:
-        return Icons.brightness_auto;
-    }
-  }
-
-  String _nextThemeMode(String current) {
-    switch (current) {
-      case 'system':
-        return 'dark';
-      case 'dark':
-        return 'light';
-      default:
-        return 'system';
-    }
-  }
-
-  String _themeTooltip(String mode) {
-    switch (mode) {
-      case 'light':
-        return 'Light mode active (tap to switch theme)';
-      case 'dark':
-        return 'Dark mode active (tap to switch theme)';
-      default:
-        return 'System theme active (tap to switch Light/Dark mode)';
-    }
   }
 
   Widget _buildAlarmSequencerCard(ThemeData theme, ColorScheme colorScheme) {
@@ -801,172 +770,48 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
         title: const Text('Rousegrid'),
         centerTitle: false,
         actions: [
-          // Alphabetized menu bar row: Help, Settings (Master Blueprint Section 2.5)
-          PopupMenuButton<String>(
-            key: const Key('menu_bar_help_button'),
-            tooltip: 'Help',
-            constraints: const BoxConstraints(minWidth: 260),
-            onSelected: (selectedId) {
-              if (selectedId == '__search_help__') {
-                showRousegridHelpDialog(context: context);
-              } else if (selectedId == 'insert_search_operator') {
-                showRousegridHelpDialog(
-                  context: context,
-                  initialTopicId: selectedId,
-                  showOperatorChipsExpanded: true,
-                );
-              } else {
-                showRousegridHelpDialog(
-                  context: context,
-                  initialTopicId: selectedId,
-                );
-              }
-            },
-            itemBuilder: (menuContext) {
-              final topics = HelpTopicsRepository.entriesForPlatform(
-                theme.platform,
-              );
-              return <PopupMenuEntry<String>>[
-                const PopupMenuItem<String>(
-                  key: Key('help_menu_item_search_help'),
-                  value: '__search_help__',
-                  child: Row(
-                    children: [
-                      Icon(Icons.search, size: 18),
-                      SizedBox(width: 10),
-                      Expanded(
+          // Unified single Diemleaf 'Settings' button integrating Help & Settings
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Semantics(
+              button: true,
+              label: 'Settings',
+              child: Material(
+                color: colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(color: colorScheme.outline, width: 1.0),
+                ),
+                child: InkWell(
+                  key: const Key('menu_bar_settings_button'),
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    openRousegridSettingsScreen(
+                      context: context,
+                      controller: ctrl,
+                      isAlarmRingingGetter: () => _alarmController.isRinging,
+                      onRequestClearLocalData: (settingsContext) =>
+                          _confirmAndClearLocalData(
+                            dialogHostContext: settingsContext,
+                          ),
+                    );
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 56,
+                      minHeight: 48,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Center(
                         child: Text(
-                          'Search Help',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                          'Settings',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const PopupMenuDivider(),
-                for (final topic in topics)
-                  PopupMenuItem<String>(
-                    key: Key('help_menu_item_${topic.id}'),
-                    value: topic.id,
-                    child: Text(topic.title),
-                  ),
-              ];
-            },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: colorScheme.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colorScheme.outline, width: 1.0),
-                ),
-                child: Center(
-                  child: Text(
-                    'Help',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          PopupMenuButton<String>(
-            key: const Key('menu_bar_settings_button'),
-            tooltip: _themeTooltip(ctrl.themeModeName),
-            onSelected: (value) {
-              if (value == 'switch_light_dark') {
-                ctrl.setThemeModeName(_nextThemeMode(ctrl.themeModeName));
-              } else if (value == 'markdown_live_sync') {
-                ctrl.syncMarkdownPresetNow();
-              } else if (value == 'timezone_dst_sync') {
-                _showRegionTimeZoneDstSyncDialog();
-              } else if (value == 'clear_local_data') {
-                _confirmAndClearLocalData();
-              }
-            },
-            itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
-              PopupMenuItem<String>(
-                key: const Key('theme_mode_toggle_button'),
-                value: 'switch_light_dark',
-                child: Row(
-                  children: [
-                    Icon(_themeIcon(ctrl.themeModeName), size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Switch Light/Dark modes (${ctrl.themeModeName})',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const PopupMenuDivider(),
-              const PopupMenuItem<String>(
-                key: Key('markdown_live_sync_menu_item'),
-                value: 'markdown_live_sync',
-                child: Row(
-                  children: [
-                    Icon(Icons.folder_outlined, size: 18),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text('Markdown Notes Folder & Live Sync'),
-                    ),
-                  ],
-                ),
-              ),
-              const PopupMenuDivider(),
-              const PopupMenuItem<String>(
-                key: Key('timezone_dst_sync_menu_item'),
-                value: 'timezone_dst_sync',
-                child: Row(
-                  children: [
-                    Icon(Icons.public, size: 18),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Region, Time Zone & Daylight Saving Sync',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!alarm.isRinging) ...[
-                const PopupMenuDivider(),
-                const PopupMenuItem<String>(
-                  key: Key('clear_local_data_menu_item'),
-                  value: 'clear_local_data',
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete_sweep_outlined, size: 18),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text('Clear Cached Audio & Reset Local Data'),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: colorScheme.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colorScheme.outline, width: 1.0),
-                ),
-                child: Center(
-                  child: Text(
-                    'Settings',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),

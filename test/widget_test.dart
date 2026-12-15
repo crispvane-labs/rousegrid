@@ -128,19 +128,32 @@ void main() {
         findsWidgets,
       );
 
-      // 6. Toggle Settings -> Switch Light/Dark modes and verify narrow mobile portrait layout (390x844).
+      // 6. Open unified Settings -> Light or Dark mode -> switch Dark/Light chips and verify narrow mobile portrait layout (390x844).
       expect(controller.themeModeName, 'system');
       await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('theme_mode_toggle_button')));
+
+      final lightDarkBtn = find.byKey(
+        const Key('settings_section_button_light_or_dark_mode'),
+      );
+      await tester.scrollUntilVisible(
+        lightDarkBtn,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(lightDarkBtn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('theme_mode_chip_dark')));
       await tester.pumpAndSettle();
       expect(controller.themeModeName, 'dark');
 
-      await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('theme_mode_toggle_button')));
+      await tester.tap(find.byKey(const Key('theme_mode_chip_light')));
       await tester.pumpAndSettle();
       expect(controller.themeModeName, 'light');
+
+      await tester.tap(find.byKey(const Key('close_settings_screen_button')));
+      await tester.pumpAndSettle();
 
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
