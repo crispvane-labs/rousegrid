@@ -257,15 +257,12 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                           return Card(
                             key: Key('help_topic_card_${topic.id}'),
                             elevation: 0,
-                            color: isHighlighted
-                                ? colorScheme.secondaryContainer
-                                : colorScheme.surfaceContainerLow,
+                            color: colorScheme.surface,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                               side: BorderSide(
-                                color: isHighlighted
-                                    ? colorScheme.primary
-                                    : colorScheme.outlineVariant,
+                                color: colorScheme.outline,
+                                width: isHighlighted ? 2.0 : 1.0,
                               ),
                             ),
                             child: Padding(
@@ -295,10 +292,13 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                                           vertical: 2,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: colorScheme
-                                              .surfaceContainerHighest,
+                                          color: colorScheme.surface,
                                           borderRadius: BorderRadius.circular(
                                             8,
+                                          ),
+                                          border: Border.all(
+                                            color: colorScheme.outline,
+                                            width: 1.0,
                                           ),
                                         ),
                                         child: Text(

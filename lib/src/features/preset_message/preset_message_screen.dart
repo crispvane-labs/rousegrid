@@ -10,6 +10,7 @@ import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
 import '../help/help_center_dialog.dart';
 import '../help/help_topics_repository.dart';
+import '../../theme/rousegrid_monochrome_theme.dart';
 import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import 'preset_message_controller.dart';
 
@@ -261,6 +262,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   decoration: BoxDecoration(
                     color: colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colorScheme.outline, width: 1.0),
                   ),
                   child: Text(
                     alarm.activeAlarmMessage,
@@ -304,11 +306,38 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   key: const Key('stop_alarm_button'),
                   focusNode: _stopAlarmFocusNode,
                   autofocus: true,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colorScheme.error,
-                    foregroundColor: colorScheme.onError,
-                    textStyle: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+                  style: ButtonStyle(
+                    backgroundColor: WidgetStatePropertyAll<Color>(
+                      colorScheme.error,
+                    ),
+                    foregroundColor: WidgetStatePropertyAll<Color>(
+                      colorScheme.onError,
+                    ),
+                    iconColor: WidgetStatePropertyAll<Color>(
+                      colorScheme.onError,
+                    ),
+                    side: WidgetStateProperty.resolveWith<BorderSide>((states) {
+                      if (states.contains(WidgetState.pressed) ||
+                          states.contains(WidgetState.focused)) {
+                        return BorderSide(
+                          color: colorScheme.onSurface,
+                          width: 2.0,
+                        );
+                      }
+                      return BorderSide(
+                        color: colorScheme.outline,
+                        width: 1.5,
+                      );
+                    }),
+                    shape: WidgetStatePropertyAll<OutlinedBorder>(
+                      RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    textStyle: WidgetStatePropertyAll<TextStyle?>(
+                      theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   onPressed: () {
@@ -327,10 +356,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     return Card(
       key: const Key('idle_alarm_sequencer_card'),
       elevation: 0,
-      color: colorScheme.primaryContainer.withAlpha(115),
+      color: colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.primary.withAlpha(120)),
+        side: BorderSide(color: colorScheme.outline, width: 1.0),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -484,12 +513,19 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
             },
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
-              child: Padding(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: colorScheme.outline, width: 1.0),
+                ),
                 child: Center(
                   child: Text(
                     'Help',
                     style: theme.textTheme.labelLarge?.copyWith(
+                      color: colorScheme.onSurface,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -542,12 +578,19 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
             ],
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
-              child: Padding(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: colorScheme.outline, width: 1.0),
+                ),
                 child: Center(
                   child: Text(
                     'Settings',
                     style: theme.textTheme.labelLarge?.copyWith(
+                      color: colorScheme.onSurface,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -900,87 +943,16 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                           for (final mode in AlarmOutputMode.values)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 6),
-                              child: Semantics(
-                                button: true,
-                                inMutuallyExclusiveGroup: true,
-                                selected: ctrl.alarmOutputMode == mode,
-                                label: '${mode.title}. ${mode.description}',
-                                excludeSemantics: true,
-                                child: InkWell(
-                                  key: Key('output_mode_${mode.storageValue}'),
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: alarm.isRinging
-                                      ? null
-                                      : () {
-                                          ctrl.setAlarmOutputMode(mode);
-                                        },
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 52,
-                                    ),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: ctrl.alarmOutputMode == mode
-                                            ? colorScheme.secondaryContainer
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: ctrl.alarmOutputMode == mode
-                                              ? colorScheme.primary
-                                              : colorScheme.outline,
-                                          width: ctrl.alarmOutputMode == mode
-                                              ? 1.8
-                                              : 1.0,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            ctrl.alarmOutputMode == mode
-                                                ? Icons.radio_button_checked
-                                                : Icons.radio_button_off,
-                                            color: ctrl.alarmOutputMode == mode
-                                                ? colorScheme.primary
-                                                : colorScheme.onSurfaceVariant,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  mode.title,
-                                                  style: theme
-                                                      .textTheme
-                                                      .bodyMedium
-                                                      ?.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
-                                                ),
-                                                Text(
-                                                  mode.description,
-                                                  style: theme
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        color: colorScheme
-                                                            .onSurfaceVariant,
-                                                      ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                              child: _MonochromeSelectableModeTile(
+                                tileKey: Key(
+                                  'output_mode_${mode.storageValue}',
                                 ),
+                                mode: mode,
+                                selected: ctrl.alarmOutputMode == mode,
+                                enabled: !alarm.isRinging,
+                                onSelect: () {
+                                  ctrl.setAlarmOutputMode(mode);
+                                },
                               ),
                             ),
                         ],
@@ -1166,10 +1138,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                         key: const Key('status_banner_container'),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: ctrl.statusIsWarning
-                              ? colorScheme.tertiaryContainer
-                              : colorScheme.secondaryContainer,
+                          color: colorScheme.surface,
                           borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: ctrl.statusIsWarning
+                                ? colorScheme.error
+                                : colorScheme.outline,
+                            width: 1.5,
+                          ),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1179,8 +1155,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   ? Icons.wifi_off
                                   : Icons.verified_outlined,
                               color: ctrl.statusIsWarning
-                                  ? colorScheme.onTertiaryContainer
-                                  : colorScheme.onSecondaryContainer,
+                                  ? colorScheme.error
+                                  : colorScheme.onSurface,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -1189,8 +1165,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 key: const Key('status_banner_text'),
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: ctrl.statusIsWarning
-                                      ? colorScheme.onTertiaryContainer
-                                      : colorScheme.onSecondaryContainer,
+                                      ? colorScheme.error
+                                      : colorScheme.onSurface,
                                 ),
                               ),
                             ),
@@ -1320,6 +1296,118 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonochromeSelectableModeTile extends StatefulWidget {
+  const _MonochromeSelectableModeTile({
+    required this.tileKey,
+    required this.mode,
+    required this.selected,
+    required this.enabled,
+    required this.onSelect,
+  });
+
+  final Key tileKey;
+  final AlarmOutputMode mode;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onSelect;
+
+  @override
+  State<_MonochromeSelectableModeTile> createState() =>
+      _MonochromeSelectableModeTileState();
+}
+
+class _MonochromeSelectableModeTileState
+    extends State<_MonochromeSelectableModeTile> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
+    final states = <WidgetState>{
+      if (widget.selected) WidgetState.selected,
+      if (_isPressed) WidgetState.pressed,
+      if (!widget.enabled) WidgetState.disabled,
+    };
+    final bg = RousegridMonochromeTheme.resolveDynamicButtonContainer(
+      isLight: isLight,
+      states: states,
+    );
+    final fg = RousegridMonochromeTheme.resolveDynamicButtonForeground(
+      isLight: isLight,
+      states: states,
+    );
+    final side = RousegridMonochromeTheme.resolveDynamicButtonSide(
+      isLight: isLight,
+      states: states,
+    );
+
+    return Semantics(
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      selected: widget.selected,
+      label: '${widget.mode.title}. ${widget.mode.description}',
+      excludeSemantics: true,
+      child: InkWell(
+        key: widget.tileKey,
+        borderRadius: BorderRadius.circular(10),
+        onHighlightChanged: widget.enabled
+            ? (highlighted) {
+                if (_isPressed != highlighted) {
+                  setState(() {
+                    _isPressed = highlighted;
+                  });
+                }
+              }
+            : null,
+        onTap: widget.enabled ? widget.onSelect : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.fromBorderSide(side),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  widget.selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  color: fg,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.mode.title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        widget.mode.description,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: fg,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),

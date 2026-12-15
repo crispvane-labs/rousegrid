@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'src/features/preset_message/preset_message_controller.dart';
 import 'src/features/preset_message/preset_message_screen.dart';
+import 'src/theme/rousegrid_monochrome_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,22 +39,8 @@ class RousegridApp extends StatelessWidget {
           title: 'Rousegrid',
           debugShowCheckedModeBanner: false,
           themeMode: _resolveThemeMode(controller.themeModeName),
-          theme: ThemeData(
-            useMaterial3: true,
-            materialTapTargetSize: MaterialTapTargetSize.padded,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF0F5E59),
-              brightness: Brightness.light,
-            ),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            materialTapTargetSize: MaterialTapTargetSize.padded,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF39B5AC),
-              brightness: Brightness.dark,
-            ),
-          ),
+          theme: RousegridMonochromeTheme.light(),
+          darkTheme: RousegridMonochromeTheme.dark(),
           home: PresetMessageScreen(controller: controller),
         );
       },
