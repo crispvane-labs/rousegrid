@@ -22,6 +22,7 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   int stopVibrationCalls = 0;
   int scheduleNativeCalls = 0;
   int cancelNativeCalls = 0;
+  int openPermissionSettingsCalls = 0;
   int clearLocalDataCalls = 0;
   bool simulateSchedulePermissionDenied = false;
   bool simulatePendingNativeAlarmTrigger = false;
@@ -160,6 +161,12 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   Future<void> cancelNativeDailyAlarm() async {
     cancelNativeCalls++;
     eventTrace.add('cancelNative');
+  }
+
+  @override
+  Future<void> openOsAlarmPermissionSettings() async {
+    openPermissionSettingsCalls++;
+    eventTrace.add('openOsAlarmPermissionSettings');
   }
 
   @override

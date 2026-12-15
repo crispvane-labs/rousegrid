@@ -236,6 +236,12 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       }
       result(nil)
 
+    case "openOsAlarmPermissionSettings":
+      if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+        NSWorkspace.shared.open(url)
+      }
+      result(nil)
+
     case "consumePendingAlarmTrigger":
       let wasPending = pendingNativeAlarmLaunch
       pendingNativeAlarmLaunch = false

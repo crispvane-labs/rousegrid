@@ -265,6 +265,14 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       )
       result(nil)
 
+    case "openOsAlarmPermissionSettings":
+      if let url = URL(string: UIApplication.openSettingsURLString) {
+        DispatchQueue.main.async {
+          UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
+      }
+      result(nil)
+
     case "consumePendingAlarmTrigger":
       let wasPending = pendingNativeAlarmLaunch
       pendingNativeAlarmLaunch = false

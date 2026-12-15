@@ -70,6 +70,7 @@ abstract class VoicePlatformBridge {
     required bool playSound,
   });
   Future<void> cancelNativeDailyAlarm();
+  Future<void> openOsAlarmPermissionSettings() async {}
   Future<bool> consumePendingAlarmTrigger() async => false;
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
@@ -221,6 +222,11 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   @override
   Future<void> cancelNativeDailyAlarm() async {
     await _channel.invokeMethod<void>('cancelNativeDailyAlarm');
+  }
+
+  @override
+  Future<void> openOsAlarmPermissionSettings() async {
+    await _channel.invokeMethod<void>('openOsAlarmPermissionSettings');
   }
 
   @override

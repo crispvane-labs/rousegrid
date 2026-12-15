@@ -1,9 +1,13 @@
 package com.crispvanelabs.rousegrid
 
+import android.Manifest
+import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -12,6 +16,7 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.speech.tts.TextToSpeech
@@ -41,6 +46,7 @@ class MainActivity : FlutterActivity() {
     private var activeUtteranceId: String? = null
     @Volatile
     private var pendingNativeAlarmLaunch: Boolean = false
+    private var requestedPostNotificationsInSession: Boolean = false
     private var voiceMethodChannel: MethodChannel? = null
     private var pendingUtterance: Triple<String, String, Boolean>? = null
     private var pendingPlaybackResult: MethodChannel.Result? = null
@@ -416,11 +422,32 @@ class MainActivity : FlutterActivity() {
                     result.error("INVALID_ARGS", "Invalid hour or minute", null)
                     return
                 }
-                result.success(RousegridAlarmScheduler.scheduleNextDailyAlarm(applicationContext, hour, minute))
+                val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                } else {
+                    true
+                }
+                if (!notifGranted && !requestedPostNotificationsInSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    requestedPostNotificationsInSession = true
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
+                }
+                val scheduleRes = RousegridAlarmScheduler.scheduleNextDailyAlarm(applicationContext, hour, minute)
+                val exactDenied = scheduleRes["permissionDenied"] == true
+                result.success(
+                    mapOf(
+                        "osScheduled" to (scheduleRes["osScheduled"] == true),
+                        "permissionDenied" to (exactDenied || !notifGranted),
+                    ),
+                )
             }
 
             "cancelNativeDailyAlarm" -> {
                 RousegridAlarmScheduler.cancelDailyAlarm(applicationContext)
+                result.success(null)
+            }
+
+            "openOsAlarmPermissionSettings" -> {
+                openAndroidAlarmOrNotificationSettings()
                 result.success(null)
             }
 
@@ -590,6 +617,58 @@ class MainActivity : FlutterActivity() {
         completePendingPlayback()
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            RousegridAlarmScheduler.rescheduleStoredDailyAlarmIfEnabled(applicationContext)
+        }
+    }
+
+    private fun openAndroidAlarmOrNotificationSettings() {
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val needsExactAlarm =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am != null && !am.canScheduleExactAlarms()
+        val needsNotifications =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+        if (needsExactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val exactIntent = Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:$packageName"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(exactIntent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+
+        if (needsNotifications) {
+            try {
+                val notifIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(notifIntent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            val detailsIntent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(detailsIntent)
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
         stopAllOutput()
         tts?.shutdown()
@@ -603,6 +682,7 @@ class MainActivity : FlutterActivity() {
         private const val SECURE_PREFS_NAME = "rousegrid_credential_encrypted_prefs"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "rousegrid_secret_aes_v1"
+        private const val REQ_POST_NOTIFICATIONS = 8809
         private const val MAX_WAV_BYTES = 10 * 1024 * 1024
         private val CACHE_FILENAME_REGEX = Regex("^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$")
     }

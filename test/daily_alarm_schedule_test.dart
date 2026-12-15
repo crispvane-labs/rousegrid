@@ -158,6 +158,28 @@ void main() {
         findsOneWidget,
       );
 
+      // Verify >= 48 dp one-tap Open Alarm Permission Settings deep-link button (`Android 13-17` UX).
+      final openPermBtn = find.byKey(
+        const Key('open_alarm_permission_settings_button'),
+      );
+      await tester.ensureVisible(openPermBtn);
+      expect(openPermBtn, findsOneWidget);
+      expect(tester.getSize(openPermBtn).height, greaterThanOrEqualTo(48));
+      await tester.tap(openPermBtn);
+      await tester.pump();
+      expect(bridge.openPermissionSettingsCalls, 1);
+
+      // Simulate user granting Alarms & Notifications in System Settings and returning (`resumed`).
+      bridge.simulateSchedulePermissionDenied = false;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(controller.osSchedulePermissionDenied, isFalse);
+      expect(
+        find.byKey(const Key('os_schedule_permission_warning')),
+        findsNothing,
+      );
+      expect(openPermBtn, findsNothing);
+
       // Disarm switch so no background timers remain active.
       final enableSwitch = find.byKey(const Key('daily_alarm_enable_switch'));
       await tester.ensureVisible(enableSwitch);

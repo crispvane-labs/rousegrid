@@ -176,6 +176,33 @@ class PresetMessageController extends ChangeNotifier {
     }
   }
 
+  /// Opens the platform-specific Exact Alarm / Notification settings sheet
+  /// (`Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM` or App Notification Settings
+  /// on Android 12–17, or App Settings on iOS/macOS).
+  Future<void> openOsAlarmPermissionSettings() async {
+    try {
+      await _bridge.openOsAlarmPermissionSettings();
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+  }
+
+  /// Re-evaluates OS exact-alarm & notification permission status when returning
+  /// from System Settings or the Android runtime permission dialog (`AppLifecycleState.resumed`).
+  Future<void> refreshArmedSchedulePermissionStatus() async {
+    if (!_dailySchedule.isEnabled) return;
+    final wasDenied = _osSchedulePermissionDenied;
+    await _resyncArmedNativeScheduleIfEnabled();
+    if (wasDenied && !_osSchedulePermissionDenied) {
+      _statusIsWarning = false;
+      _statusBanner =
+          'Daily wake-up alarm armed for ${_dailySchedule.combinedTimeLabel}.';
+    }
+    if (wasDenied != _osSchedulePermissionDenied) {
+      notifyListeners();
+    }
+  }
+
   Future<void> _refreshTierIndicator(
     String message,
     DetectedLanguage language,

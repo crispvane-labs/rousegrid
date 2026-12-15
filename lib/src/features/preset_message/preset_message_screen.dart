@@ -80,6 +80,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _scheduleCoordinator.handleAppResumed();
+      unawaited(widget.controller.refreshArmedSchedulePermissionStatus());
     }
   }
 
@@ -680,13 +681,36 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                             const SizedBox(height: 8),
                             Text(
                               'OS background notification/alarm permission is '
-                              'turned off. Enable Notifications/Alarms in '
-                              'System Settings so alarms also trigger while '
-                              'backgrounded.',
+                              'turned off. Tap below to grant Alarms & '
+                              'Notifications so wake-up alerts also trigger '
+                              'over the lock screen while backgrounded.',
                               key: const Key('os_schedule_permission_warning'),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.error,
                                 fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: OutlinedButton.icon(
+                                  key: const Key(
+                                    'open_alarm_permission_settings_button',
+                                  ),
+                                  onPressed: alarm.isRinging
+                                      ? null
+                                      : () {
+                                          ctrl.openOsAlarmPermissionSettings();
+                                        },
+                                  icon: const Icon(Icons.open_in_new, size: 18),
+                                  label: const Text(
+                                    'Open Alarm Permission Settings',
+                                  ),
+                                ),
                               ),
                             ),
                           ],
