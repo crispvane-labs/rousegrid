@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rousegrid/src/alarm/device_timezone_info.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
 import 'package:rousegrid/src/voice/language_detector.dart';
 import 'package:rousegrid/src/voice/preset_message_model.dart';
@@ -27,6 +28,12 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   bool simulateSchedulePermissionDenied = false;
   bool simulatePendingNativeAlarmTrigger = false;
   double simulatedDeviceVolumeLevel = 0.72;
+  DeviceTimeZoneInfo simulatedTimeZoneInfo = const DeviceTimeZoneInfo(
+    zoneId: 'Australia/Melbourne',
+    abbreviation: 'AEDT',
+    utcOffsetMinutes: 660,
+    isDaylightSaving: true,
+  );
   Future<void> Function()? nativeAlarmTriggerHandler;
   void Function(double volumeLevel)? deviceVolumeChangedHandler;
   int stopCalls = 0;
@@ -186,6 +193,11 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   void emitSimulatedVolumeChange(double nextLevel) {
     simulatedDeviceVolumeLevel = nextLevel;
     deviceVolumeChangedHandler?.call(nextLevel);
+  }
+
+  @override
+  Future<DeviceTimeZoneInfo> getDeviceTimeZoneInfo() async {
+    return simulatedTimeZoneInfo;
   }
 
   @override

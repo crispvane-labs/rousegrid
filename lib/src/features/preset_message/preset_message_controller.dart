@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
+import '../../alarm/device_timezone_info.dart';
 import '../../search/boolean_query_engine.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
@@ -88,6 +89,7 @@ class PresetMessageController extends ChangeNotifier {
   DailyAlarmSchedule _dailySchedule = const DailyAlarmSchedule();
   bool _osSchedulePermissionDenied = false;
   double _deviceVolumeLevel = 1.0;
+  DeviceTimeZoneInfo _deviceTimeZoneInfo = DeviceTimeZoneInfo.fromSystemClock();
   bool _isDisposed = false;
 
   String? _statusBanner;
@@ -165,6 +167,7 @@ class PresetMessageController extends ChangeNotifier {
   double get deviceVolumeLevel => _deviceVolumeLevel;
   int get deviceVolumePercent =>
       (_deviceVolumeLevel.clamp(0.0, 1.0) * 100).round();
+  DeviceTimeZoneInfo get deviceTimeZoneInfo => _deviceTimeZoneInfo;
   String? validationErrorForEntry(String entryId) =>
       _entryValidationErrors[entryId];
   String? get validationError {
@@ -275,6 +278,7 @@ class PresetMessageController extends ChangeNotifier {
       }
       _detectedLanguage = LanguageDetector.detect(draftMessage);
       await refreshDeviceVolumeLevel(notify: false);
+      await refreshDeviceTimeZoneInfo(notify: false);
       await _refreshTierIndicator(draftMessage, _detectedLanguage);
       if (_dailySchedule.isEnabled) {
         await _resyncArmedNativeScheduleIfEnabled();
@@ -339,6 +343,23 @@ class PresetMessageController extends ChangeNotifier {
       if (!_isDisposed) {
         notifyListeners();
       }
+    }
+  }
+
+  /// Refreshes the device's active IANA region/time zone, abbreviation, and
+  /// UTC offset so `"Daily Wake-Up Alarm"` always displays the live time zone
+  /// next to the scheduled wake-up time.
+  Future<void> refreshDeviceTimeZoneInfo({bool notify = true}) async {
+    try {
+      final info = await _bridge.getDeviceTimeZoneInfo();
+      if (_deviceTimeZoneInfo != info) {
+        _deviceTimeZoneInfo = info;
+        if (notify && !_isDisposed) {
+          notifyListeners();
+        }
+      }
+    } catch (_) {
+      // Non-fatal in headless test environments.
     }
   }
 

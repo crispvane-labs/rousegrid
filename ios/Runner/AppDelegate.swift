@@ -286,6 +286,16 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     case "getDeviceVolumeLevel":
       result(Double(AVAudioSession.sharedInstance().outputVolume))
 
+    case "getDeviceTimeZoneInfo":
+      let tz = TimeZone.autoupdatingCurrent
+      let now = Date()
+      result([
+        "zoneId": tz.identifier,
+        "abbreviation": tz.abbreviation(for: now) ?? "",
+        "utcOffsetMinutes": tz.secondsFromGMT(for: now) / 60,
+        "isDaylightSaving": tz.isDaylightSavingTime(for: now),
+      ])
+
     case "consumePendingAlarmTrigger":
       let wasPending = pendingNativeAlarmLaunch
       pendingNativeAlarmLaunch = false

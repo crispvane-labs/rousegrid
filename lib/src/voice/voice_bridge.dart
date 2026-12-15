@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
+import '../alarm/device_timezone_info.dart';
 import 'language_detector.dart';
 import 'preset_message_model.dart';
 
@@ -75,6 +76,8 @@ abstract class VoicePlatformBridge {
   void setDeviceVolumeChangedHandler(
     void Function(double volumeLevel)? handler,
   ) {}
+  Future<DeviceTimeZoneInfo> getDeviceTimeZoneInfo() async =>
+      DeviceTimeZoneInfo.fromSystemClock();
   Future<bool> consumePendingAlarmTrigger() async => false;
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
@@ -246,6 +249,18 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   ) {
     _deviceVolumeChangedHandler = handler;
     _refreshMethodCallHandler();
+  }
+
+  @override
+  Future<DeviceTimeZoneInfo> getDeviceTimeZoneInfo() async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'getDeviceTimeZoneInfo',
+      );
+      return DeviceTimeZoneInfo.fromNativeMap(map);
+    } catch (_) {
+      return DeviceTimeZoneInfo.fromSystemClock();
+    }
   }
 
   @override

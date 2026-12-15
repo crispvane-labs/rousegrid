@@ -34,7 +34,10 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
+import java.time.ZoneId
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -166,6 +169,26 @@ class MainActivity : FlutterActivity() {
         if (maxVol <= 0) return 1.0
         val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
         return (curVol.toDouble() / maxVol.toDouble()).coerceIn(0.0, 1.0)
+    }
+
+    private fun readDeviceTimeZoneInfoMap(): Map<String, Any> {
+        val tz = TimeZone.getDefault()
+        val nowMillis = System.currentTimeMillis()
+        val nowDate = Date(nowMillis)
+        val isDst = tz.inDaylightTime(nowDate)
+        val zoneId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { ZoneId.systemDefault().id }.getOrDefault(tz.id)
+        } else {
+            tz.id
+        }
+        val shortAbbr = tz.getDisplayName(isDst, TimeZone.SHORT, Locale.getDefault()) ?: ""
+        val offsetMinutes = tz.getOffset(nowMillis) / 60_000
+        return mapOf(
+            "zoneId" to zoneId,
+            "abbreviation" to shortAbbr,
+            "utcOffsetMinutes" to offsetMinutes,
+            "isDaylightSaving" to isDst,
+        )
     }
 
     private fun pushCurrentDeviceVolumeToFlutter() {
@@ -560,6 +583,10 @@ class MainActivity : FlutterActivity() {
 
             "getDeviceVolumeLevel" -> {
                 result.success(readNormalizedDeviceVolume())
+            }
+
+            "getDeviceTimeZoneInfo" -> {
+                result.success(readDeviceTimeZoneInfoMap())
             }
 
             "consumePendingAlarmTrigger" -> {

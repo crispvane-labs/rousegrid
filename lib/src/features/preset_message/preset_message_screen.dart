@@ -101,6 +101,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     if (state == AppLifecycleState.resumed) {
       _scheduleCoordinator.handleAppResumed();
       unawaited(widget.controller.refreshDeviceVolumeLevel());
+      unawaited(widget.controller.refreshDeviceTimeZoneInfo());
       unawaited(widget.controller.refreshArmedSchedulePermissionStatus());
     }
   }
@@ -785,30 +786,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Semantics(
-                                      header: true,
-                                      child: Text(
-                                        'Daily Wake-Up Alarm',
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    'Daily Wake-Up Alarm',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                    Text(
-                                      ctrl.dailySchedule.combinedTimeLabel,
-                                      key: const Key(
-                                        'scheduled_time_display_text',
-                                      ),
-                                      style: theme.textTheme.headlineSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
                               Semantics(
@@ -832,6 +817,89 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 ),
                               ),
                             ],
+                          ),
+                          const SizedBox(height: 4),
+                          LayoutBuilder(
+                            builder: (context, timeRowConstraints) {
+                              final textScale = MediaQuery.textScalerOf(
+                                context,
+                              ).scale(1.0);
+                              final timeWidget = Text(
+                                ctrl.dailySchedule.combinedTimeLabel,
+                                key: const Key(
+                                  'scheduled_time_display_text',
+                                ),
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              );
+                              final timezoneBadge = Semantics(
+                                label:
+                                    'Active alarm time zone: '
+                                    '${ctrl.deviceTimeZoneInfo.compactBadgeLabel}',
+                                child: Container(
+                                  key: const Key('scheduled_timezone_badge'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.surface,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: colorScheme.outline,
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.public,
+                                        size: 14,
+                                        color: colorScheme.onSurface,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          ctrl
+                                              .deviceTimeZoneInfo
+                                              .compactBadgeLabel,
+                                          key: const Key(
+                                            'scheduled_timezone_display_text',
+                                          ),
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                                color: colorScheme.onSurface,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+
+                              final useStackedWrap =
+                                  timeRowConstraints.maxWidth < 340 ||
+                                  textScale > 1.4;
+                              if (useStackedWrap) {
+                                return Wrap(
+                                  spacing: 10,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [timeWidget, timezoneBadge],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  timeWidget,
+                                  const SizedBox(width: 10),
+                                  Flexible(child: timezoneBadge),
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 6),
                           Text(
