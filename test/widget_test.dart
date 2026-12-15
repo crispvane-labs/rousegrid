@@ -22,6 +22,19 @@ void main() {
       // 1. Default English state & >= 48x48 dp WCAG 2.2 AA button touch targets.
       expect(find.text('Wake-Up Spoken Action Reminder'), findsOneWidget);
       expect(
+        find.text(
+          'Type the clear action message Rousegrid will speak aloud '
+          'through your phone’s speakers when morning brain fog hits.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'The lifelike female voice automatically adapts to the language you type.',
+        ),
+        findsNothing,
+      );
+      expect(
         find.textContaining('English (English · en-AU)'),
         findsOneWidget,
       );
