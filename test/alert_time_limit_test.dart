@@ -1,0 +1,258 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rousegrid/main.dart';
+import 'package:rousegrid/src/alarm/alarm_sequencer_controller.dart';
+import 'package:rousegrid/src/alarm/alert_time_limit_model.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/voice/preset_message_model.dart';
+
+import 'preset_message_unit_test.dart';
+
+class _FakeCutoffTimerHandle implements CancellableTimerHandle {
+  int cancelCalls = 0;
+
+  @override
+  void cancel() {
+    cancelCalls++;
+  }
+}
+
+void main() {
+  group('AlertTimeLimitModel 30-min default, validation & number pad keys', () {
+    test('defaults to 30 minutes and formats labels and countdowns accurately', () {
+      expect(AlertTimeLimitModel.defaultMinutes, 30);
+      expect(AlertTimeLimitModel.summaryLabel(30), '30 mins (Default)');
+      expect(AlertTimeLimitModel.summaryLabel(1), '1 min');
+      expect(AlertTimeLimitModel.summaryLabel(45), '45 mins');
+      expect(AlertTimeLimitModel.formatCountdown(1800), '30:00');
+      expect(AlertTimeLimitModel.formatCountdown(65), '01:05');
+      expect(AlertTimeLimitModel.formatCountdown(0), '00:00');
+    });
+
+    test('validates empty, zero, out-of-range (>180), and valid minute strings', () {
+      expect(AlertTimeLimitModel.validateDigits('').isValid, isFalse);
+      expect(AlertTimeLimitModel.validateDigits('0').isValid, isFalse);
+      expect(AlertTimeLimitModel.validateDigits('000').isValid, isFalse);
+      expect(AlertTimeLimitModel.validateDigits('181').isValid, isFalse);
+
+      final v1 = AlertTimeLimitModel.validateDigits('1');
+      expect(v1.isValid, isTrue);
+      expect(v1.minutes, 1);
+
+      final v30 = AlertTimeLimitModel.validateDigits('30');
+      expect(v30.isValid, isTrue);
+      expect(v30.minutes, 30);
+
+      final v180 = AlertTimeLimitModel.validateDigits('180');
+      expect(v180.isValid, isTrue);
+      expect(v180.minutes, 180);
+    });
+
+    test('applyNumberPadKey handles digits, 3-digit cap, backspace, clear, and reset', () {
+      String d = '30';
+      d = AlertTimeLimitModel.applyNumberPadKey(
+        currentDigits: d,
+        key: AlertTimeLimitModel.keyClear,
+      );
+      expect(d, '');
+      d = AlertTimeLimitModel.applyNumberPadKey(currentDigits: d, key: '0');
+      expect(d, '0');
+      // Typing 5 after leading 0 normalizes to '5'.
+      d = AlertTimeLimitModel.applyNumberPadKey(currentDigits: d, key: '5');
+      expect(d, '5');
+      d = AlertTimeLimitModel.applyNumberPadKey(currentDigits: d, key: '2');
+      d = AlertTimeLimitModel.applyNumberPadKey(currentDigits: d, key: '9');
+      // 4th digit is ignored (3-digit cap).
+      d = AlertTimeLimitModel.applyNumberPadKey(currentDigits: d, key: '9');
+      expect(d, '529');
+      d = AlertTimeLimitModel.applyNumberPadKey(
+        currentDigits: d,
+        key: AlertTimeLimitModel.keyBackspace,
+      );
+      expect(d, '52');
+      d = AlertTimeLimitModel.applyNumberPadKey(
+        currentDigits: d,
+        key: AlertTimeLimitModel.keyResetDefault,
+      );
+      expect(d, '30');
+    });
+  });
+
+  group('AlarmSequencerController automatic max time limit cutoff', () {
+    test('schedules 30-minute default cutoff and auto-stops audio alert when reached', () async {
+      final bridge = FakeVoicePlatformBridge();
+      final pauseEntered = Completer<void>();
+      Duration? scheduledDuration;
+      VoidCallback? triggerExpiration;
+      final fakeHandle = _FakeCutoffTimerHandle();
+
+      final alarm = AlarmSequencerController(
+        bridge: bridge,
+        pauseScheduler: (duration, cancelSignal) async {
+          if (!pauseEntered.isCompleted) {
+            pauseEntered.complete();
+          }
+          await cancelSignal;
+        },
+        maxDurationTimerFactory: (maxDuration, onExpired) {
+          scheduledDuration = maxDuration;
+          triggerExpiration = onExpired;
+          return fakeHandle;
+        },
+      );
+
+      // Start with default 30 minutes, then verify custom 15 minutes cutoff too.
+      final runFuture = alarm.triggerAlarm(
+        presetMessage: PresetMessageModel.defaultEnglishCoffeeMessage,
+        maxAlertMinutes: 15,
+      );
+
+      await pauseEntered.future;
+      expect(scheduledDuration, const Duration(minutes: 15));
+      expect(alarm.isRinging, isTrue);
+      expect(alarm.activeMaxAlertMinutes, 15);
+
+      // Simulate reaching the 15-minute max time limit.
+      triggerExpiration!();
+      await runFuture;
+
+      expect(alarm.isRinging, isFalse);
+      expect(alarm.stoppedByMaxTimeLimit, isTrue);
+      expect(alarm.remainingSeconds, 0);
+      expect(
+        alarm.lastCompletedSummary,
+        'Audio alert automatically stopped after reaching the 15-minute max time limit.',
+      );
+    });
+
+    test('manual stopAlarm cancels the max duration cutoff timer cleanly', () async {
+      final bridge = FakeVoicePlatformBridge();
+      final pauseEntered = Completer<void>();
+      final fakeHandle = _FakeCutoffTimerHandle();
+      Duration? defaultDuration;
+
+      final alarm = AlarmSequencerController(
+        bridge: bridge,
+        pauseScheduler: (_, cancelSignal) async {
+          if (!pauseEntered.isCompleted) pauseEntered.complete();
+          await cancelSignal;
+        },
+        maxDurationTimerFactory: (maxDuration, _) {
+          defaultDuration = maxDuration;
+          return fakeHandle;
+        },
+      );
+
+      final runFuture = alarm.triggerAlarm(
+        presetMessage: PresetMessageModel.defaultEnglishCoffeeMessage,
+      );
+      await pauseEntered.future;
+
+      expect(defaultDuration, const Duration(minutes: 30));
+      await alarm.stopAlarm();
+      await runFuture;
+
+      expect(fakeHandle.cancelCalls, greaterThanOrEqualTo(1));
+      expect(alarm.stoppedByMaxTimeLimit, isFalse);
+    });
+  });
+
+  testWidgets(
+    'Feature 3 UI displays 30 mins default, validates number pad input, persists custom limit, and handles short landscape viewports',
+    (WidgetTester tester) async {
+      final bridge = FakeVoicePlatformBridge();
+      final controller = PresetMessageController(bridge: bridge);
+      await controller.initialize();
+
+      await tester.pumpWidget(RousegridApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      // 1. Default 30 mins shown on main screen.
+      expect(
+        find.text('Max Alert Time Limit: 30 mins (Default)'),
+        findsOneWidget,
+      );
+
+      // 2. Open number pad dialog.
+      final openPadBtn = find.byKey(const Key('open_number_pad_button'));
+      await tester.ensureVisible(openPadBtn);
+      expect(tester.getSize(openPadBtn).height, greaterThanOrEqualTo(48));
+      await tester.tap(openPadBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('number_pad_display_text')), findsOneWidget);
+      expect(find.text('30'), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const Key('numpad_key_1'))).height,
+        greaterThanOrEqualTo(48),
+      );
+
+      // 3. Clear & try saving empty -> validation error displayed inside number pad.
+      await tester.ensureVisible(find.byKey(const Key('numpad_key_clear')));
+      await tester.tap(find.byKey(const Key('numpad_key_clear')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('numpad_save_button')));
+      await tester.tap(find.byKey(const Key('numpad_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('number_pad_error_text')), findsOneWidget);
+
+      // 4. Enter 0 & try saving -> validation error displayed.
+      await tester.ensureVisible(find.byKey(const Key('numpad_key_0')));
+      await tester.tap(find.byKey(const Key('numpad_key_0')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('numpad_save_button')));
+      await tester.tap(find.byKey(const Key('numpad_save_button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('must be at least 1 minute'),
+        findsOneWidget,
+      );
+
+      // 5. Enter 15 via number pad digits 1 and 5 -> Save -> persists locally.
+      await tester.ensureVisible(find.byKey(const Key('numpad_key_1')));
+      await tester.tap(find.byKey(const Key('numpad_key_1')));
+      await tester.tap(find.byKey(const Key('numpad_key_5')));
+      await tester.pumpAndSettle();
+      expect(find.text('15'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('numpad_save_button')));
+      await tester.tap(find.byKey(const Key('numpad_save_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Max Alert Time Limit: 15 mins'), findsOneWidget);
+      expect(bridge.storage['rousegrid.max_alert_minutes.v1'], '15');
+
+      // 6. Verify short landscape viewport (800x420) renders dialog without overflow and Reset to 30 mins works.
+      tester.view.physicalSize = const Size(800, 420);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(openPadBtn);
+      await tester.tap(openPadBtn);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final resetBtn = find.byKey(const Key('numpad_reset_30_button'));
+      await tester.ensureVisible(resetBtn);
+      await tester.tap(resetBtn);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const Key('numpad_save_button'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Max Alert Time Limit: 30 mins (Default)'),
+        findsOneWidget,
+      );
+      expect(bridge.storage['rousegrid.max_alert_minutes.v1'], '30');
+    },
+  );
+}

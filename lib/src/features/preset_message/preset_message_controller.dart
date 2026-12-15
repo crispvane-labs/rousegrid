@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../alarm/alert_time_limit_model.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
 import '../../voice/voice_bridge.dart';
@@ -18,6 +19,8 @@ class PresetMessageController extends ChangeNotifier {
       'rousegrid.kore_cloud_opt_in.v1';
   static const String _apiKeyStorageKey = 'rousegrid.kore_user_api_key.v1';
   static const String _themeModeStorageKey = 'rousegrid.theme_mode.v1';
+  static const String _maxAlertMinutesStorageKey =
+      'rousegrid.max_alert_minutes.v1';
 
   static const String _envGeminiApiKey = String.fromEnvironment(
     'GEMINI_API_KEY',
@@ -39,6 +42,7 @@ class PresetMessageController extends ChangeNotifier {
   bool _cloudNeuralOptIn = false;
   String _userApiKey = '';
   String _themeModeName = 'system';
+  int _maxAlertMinutes = AlertTimeLimitModel.defaultMinutes;
 
   String? _validationError;
   String? _statusBanner;
@@ -54,6 +58,7 @@ class PresetMessageController extends ChangeNotifier {
   bool get cloudNeuralOptIn => _cloudNeuralOptIn;
   String get userApiKey => _userApiKey;
   String get themeModeName => _themeModeName;
+  int get maxAlertMinutes => _maxAlertMinutes;
   String? get validationError => _validationError;
   String? get statusBanner => _statusBanner;
   bool get statusIsWarning => _statusIsWarning;
@@ -74,6 +79,14 @@ class PresetMessageController extends ChangeNotifier {
       final storedConsent = await _bridge.loadString(_cloudConsentStorageKey);
       final storedKey = await _bridge.loadString(_apiKeyStorageKey);
       final storedTheme = await _bridge.loadString(_themeModeStorageKey);
+      final storedLimit = await _bridge.loadString(_maxAlertMinutesStorageKey);
+
+      if (storedLimit != null) {
+        final limitValidation = AlertTimeLimitModel.validateDigits(storedLimit);
+        if (limitValidation.isValid && limitValidation.minutes != null) {
+          _maxAlertMinutes = limitValidation.minutes!;
+        }
+      }
 
       if (storedMsg != null &&
           PresetMessageModel.validate(storedMsg).isValid) {
@@ -145,6 +158,37 @@ class PresetMessageController extends ChangeNotifier {
     _statusBanner = null;
     _statusIsWarning = false;
     updateDraftMessage(presetText);
+  }
+
+  Future<bool> setMaxAlertMinutes(int minutes) async {
+    final check = AlertTimeLimitModel.validateDigits('$minutes');
+    if (!check.isValid || check.minutes == null) {
+      _statusIsWarning = true;
+      _statusBanner = check.errorMessage;
+      notifyListeners();
+      return false;
+    }
+    _maxAlertMinutes = check.minutes!;
+    _statusIsWarning = false;
+    _statusBanner =
+        'Saved max alert time limit: '
+        '${AlertTimeLimitModel.summaryLabel(_maxAlertMinutes)}.';
+    notifyListeners();
+    try {
+      await _bridge.saveString(
+        _maxAlertMinutesStorageKey,
+        '$_maxAlertMinutes',
+      );
+      return true;
+    } on PlatformException catch (e) {
+      _statusIsWarning = true;
+      _statusBanner =
+          'Max time limit applied in session, but storage returned ${e.code}.';
+      notifyListeners();
+      return false;
+    } catch (_) {
+      return true;
+    }
   }
 
   Future<void> setThemeModeName(String modeName) async {

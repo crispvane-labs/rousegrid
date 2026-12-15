@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../alarm/alarm_sequencer_controller.dart';
+import '../../alarm/alert_time_limit_model.dart';
 import '../../voice/preset_message_model.dart';
+import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import 'preset_message_controller.dart';
 
 class PresetMessageScreen extends StatefulWidget {
@@ -189,6 +191,17 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                     color: colorScheme.onErrorContainer,
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  'Auto-stop time limit: '
+                  '${AlertTimeLimitModel.summaryLabel(alarm.activeMaxAlertMinutes)} · '
+                  '${AlertTimeLimitModel.formatCountdown(alarm.remainingSeconds)} remaining',
+                  key: const Key('alarm_countdown_text'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onErrorContainer,
+                  ),
+                ),
                 const SizedBox(height: 16),
                 SizedBox(
                   height: 64,
@@ -268,6 +281,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                         unawaited(
                           alarm.triggerAlarm(
                             presetMessage: ctrl.savedMessage,
+                            maxAlertMinutes: ctrl.maxAlertMinutes,
                             onBeforeStart: ctrl.markPreviewInterruptedByAlarm,
                           ),
                         );
@@ -342,26 +356,98 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Wake-Up Spoken Action Reminder',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  if (!alarm.isRinging) ...[
+                    Text(
+                      'Wake-Up Spoken Action Reminder',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Type the clear action message Rousegrid will speak aloud '
-                    'through your phone’s speakers when morning brain fog hits. '
-                    'The lifelike female voice automatically adapts to the '
-                    'language you type.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                    const SizedBox(height: 6),
+                    Text(
+                      'Type the clear action message Rousegrid will speak aloud '
+                      'through your phone’s speakers when morning brain fog hits. '
+                      'The lifelike female voice automatically adapts to the '
+                      'language you type.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
+                  ],
 
                   // Feature 2: Deterministic Wake-Up Alarm Loop & High-Contrast STOP Card
                   _buildAlarmSequencerCard(theme, colorScheme),
+                  const SizedBox(height: 14),
+
+                  // Feature 3: Maximum Alert Time Limit via In-App Number Pad (Default: 30 mins)
+                  Card(
+                    key: const Key('max_time_limit_card'),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.timer_outlined,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Max Alert Time Limit: '
+                                  '${AlertTimeLimitModel.summaryLabel(ctrl.maxAlertMinutes)}',
+                                  key: const Key('configured_time_limit_label'),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Automatically stops the audio alert after this '
+                            'time limit if not stopped manually.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              key: const Key('open_number_pad_button'),
+                              onPressed: alarm.isRinging
+                                  ? null
+                                  : () async {
+                                      final chosen =
+                                          await showMaxTimeLimitNumberPadDialog(
+                                            context: context,
+                                            initialMinutes:
+                                                ctrl.maxAlertMinutes,
+                                          );
+                                      if (chosen != null) {
+                                        await ctrl.setMaxAlertMinutes(chosen);
+                                      }
+                                    },
+                              icon: const Icon(Icons.dialpad),
+                              label: const Text(
+                                'Set Max Time Limit (Number Pad)',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 20),
 
                   // Quick Multilingual Preset Chips (English & Mandarin)
