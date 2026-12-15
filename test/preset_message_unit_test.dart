@@ -16,8 +16,11 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   String? lastPlayedCachedWav;
   String? lastOnDeviceText;
   String? lastOnDeviceBcp47;
+  int playedWavBytesCount = 0;
   int stopCalls = 0;
+  final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
+  Future<void> Function()? onPlayHook;
 
   @override
   Future<String?> loadString(String key) async => storage[key];
@@ -38,30 +41,55 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   }
 
   @override
-  Future<void> playBundledAsset(String assetPath) async {
+  Future<void> playBundledAsset(
+    String assetPath, {
+    bool waitForCompletion = false,
+  }) async {
     if (errorToThrowOnPlay != null) throw errorToThrowOnPlay!;
     lastPlayedBundledAsset = assetPath;
+    eventTrace.add('bundled:$assetPath:wait=$waitForCompletion');
+    if (onPlayHook != null) await onPlayHook!();
   }
 
   @override
-  Future<void> playCachedWav(String filename) async {
+  Future<void> playWavBytes(
+    Uint8List wavBytes, {
+    bool waitForCompletion = false,
+  }) async {
+    if (errorToThrowOnPlay != null) throw errorToThrowOnPlay!;
+    playedWavBytesCount++;
+    eventTrace.add('wavBytes:${wavBytes.length}:wait=$waitForCompletion');
+    if (onPlayHook != null) await onPlayHook!();
+  }
+
+  @override
+  Future<void> playCachedWav(
+    String filename, {
+    bool waitForCompletion = false,
+  }) async {
     if (errorToThrowOnPlay != null) throw errorToThrowOnPlay!;
     lastPlayedCachedWav = filename;
+    eventTrace.add('cached:$filename:wait=$waitForCompletion');
+    if (onPlayHook != null) await onPlayHook!();
   }
 
   @override
   Future<void> speakOnDeviceFemale({
     required String text,
     required String bcp47Tag,
+    bool waitForCompletion = false,
   }) async {
     if (errorToThrowOnPlay != null) throw errorToThrowOnPlay!;
     lastOnDeviceText = text;
     lastOnDeviceBcp47 = bcp47Tag;
+    eventTrace.add('onDevice:$bcp47Tag:$text:wait=$waitForCompletion');
+    if (onPlayHook != null) await onPlayHook!();
   }
 
   @override
   Future<void> stopPlayback() async {
     stopCalls++;
+    eventTrace.add('stopPlayback');
   }
 }
 

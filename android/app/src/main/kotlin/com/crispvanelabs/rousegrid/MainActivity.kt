@@ -4,7 +4,10 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -13,12 +16,15 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import java.util.UUID
 
 class MainActivity : FlutterActivity() {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var mediaPlayer: MediaPlayer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
-    private var pendingUtterance: Pair<String, String>? = null
+    private var pendingUtterance: Triple<String, String, Boolean>? = null
+    private var pendingPlaybackResult: MethodChannel.Result? = null
 
     private val alarmAudioAttributes: AudioAttributes by lazy {
         AudioAttributes.Builder()
@@ -47,11 +53,42 @@ class MainActivity : FlutterActivity() {
         tts = TextToSpeech(applicationContext) { status ->
             ttsReady = (status == TextToSpeech.SUCCESS)
             tts?.setAudioAttributes(alarmAudioAttributes)
+            tts?.setOnUtteranceProgressListener(
+                object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+
+                    override fun onDone(utteranceId: String?) {
+                        completePendingPlayback()
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        completePendingPlayback()
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        completePendingPlayback()
+                    }
+
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        completePendingPlayback()
+                    }
+                },
+            )
             val pending = pendingUtterance
             if (ttsReady && pending != null) {
                 pendingUtterance = null
                 speakWithBestFemaleVoice(pending.first, pending.second)
             }
+        }
+    }
+
+    @Synchronized
+    private fun completePendingPlayback() {
+        val callback = pendingPlaybackResult ?: return
+        pendingPlaybackResult = null
+        mainHandler.post {
+            callback.success(null)
         }
     }
 
@@ -72,6 +109,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun handleCall(call: MethodCall, result: MethodChannel.Result) {
+        val waitForCompletion = call.argument<Boolean>("waitForCompletion") ?: false
+
         when (call.method) {
             "loadString" -> {
                 val key = call.argument<String>("key")
@@ -127,10 +166,9 @@ class MainActivity : FlutterActivity() {
                     return
                 }
                 try {
-                    val tempFile = File(applicationContext.cacheDir, "active_preview_kore.wav")
+                    val tempFile = File(applicationContext.cacheDir, "active_playback.wav")
                     FileOutputStream(tempFile).use { it.write(bytes) }
-                    playAudioFileOnSpeaker(tempFile)
-                    result.success(null)
+                    playAudioFileOnSpeaker(tempFile, waitForCompletion, result)
                 } catch (e: Exception) {
                     result.error("AUDIO_ERROR", e.message, null)
                 }
@@ -144,8 +182,7 @@ class MainActivity : FlutterActivity() {
                     return
                 }
                 try {
-                    playAudioFileOnSpeaker(file)
-                    result.success(null)
+                    playAudioFileOnSpeaker(file, waitForCompletion, result)
                 } catch (e: Exception) {
                     result.error("AUDIO_ERROR", e.message, null)
                 }
@@ -160,12 +197,19 @@ class MainActivity : FlutterActivity() {
                 }
                 stopAllOutput()
                 initTtsIfNeeded()
+                if (waitForCompletion) {
+                    synchronized(this) {
+                        pendingPlaybackResult = result
+                    }
+                }
                 if (ttsReady) {
                     speakWithBestFemaleVoice(text, bcp47Tag)
                 } else {
-                    pendingUtterance = Pair(text, bcp47Tag)
+                    pendingUtterance = Triple(text, bcp47Tag, waitForCompletion)
                 }
-                result.success(null)
+                if (!waitForCompletion) {
+                    result.success(null)
+                }
             }
 
             "stopPlayback" -> {
@@ -177,24 +221,48 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun playAudioFileOnSpeaker(file: File) {
+    private fun playAudioFileOnSpeaker(
+        file: File,
+        waitForCompletion: Boolean,
+        result: MethodChannel.Result,
+    ) {
         stopAllOutput()
         val player = MediaPlayer()
         player.setAudioAttributes(alarmAudioAttributes)
         player.setDataSource(file.absolutePath)
         player.prepare()
+        if (waitForCompletion) {
+            synchronized(this) {
+                pendingPlaybackResult = result
+            }
+        }
         player.setOnCompletionListener { mp ->
             mp.release()
             if (mediaPlayer === mp) {
                 mediaPlayer = null
             }
+            completePendingPlayback()
+        }
+        player.setOnErrorListener { mp, _, _ ->
+            mp.release()
+            if (mediaPlayer === mp) {
+                mediaPlayer = null
+            }
+            completePendingPlayback()
+            true
         }
         player.start()
         mediaPlayer = player
+        if (!waitForCompletion) {
+            result.success(null)
+        }
     }
 
     private fun speakWithBestFemaleVoice(text: String, bcp47Tag: String) {
-        val engine = tts ?: return
+        val engine = tts ?: run {
+            completePendingPlayback()
+            return
+        }
         val targetLocale = Locale.forLanguageTag(bcp47Tag)
         engine.setAudioAttributes(alarmAudioAttributes)
         val bestVoice = selectBestFemaleVoice(engine, targetLocale)
@@ -205,7 +273,11 @@ class MainActivity : FlutterActivity() {
         }
         engine.setSpeechRate(0.96f)
         engine.setPitch(1.03f)
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rousegrid_preview")
+        val utteranceId = "rousegrid_" + UUID.randomUUID().toString()
+        val code = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (code == TextToSpeech.ERROR) {
+            completePendingPlayback()
+        }
     }
 
     private fun selectBestFemaleVoice(engine: TextToSpeech, targetLocale: Locale): Voice? {
@@ -232,7 +304,7 @@ class MainActivity : FlutterActivity() {
                 score += 80
             }
             if (lower.contains("#male") || lower.contains("_m_") || lower.contains("-m-") ||
-                featuresJoined.contains("male") && !featuresJoined.contains("female")
+                (featuresJoined.contains("male") && !featuresJoined.contains("female"))
             ) {
                 score -= 80
             }
@@ -244,6 +316,8 @@ class MainActivity : FlutterActivity() {
         pendingUtterance = null
         mediaPlayer?.let { player ->
             try {
+                player.setOnCompletionListener(null)
+                player.setOnErrorListener(null)
                 if (player.isPlaying) {
                     player.stop()
                 }
@@ -253,6 +327,7 @@ class MainActivity : FlutterActivity() {
         }
         mediaPlayer = null
         tts?.stop()
+        completePendingPlayback()
     }
 
     override fun onDestroy() {

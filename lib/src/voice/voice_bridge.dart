@@ -22,17 +22,29 @@ class VoicePlaybackOutcome {
 }
 
 /// Abstract platform contract for local persistence, cached `.wav` storage,
-/// speaker playback, and on-device native female TTS.
+/// speaker playback (both immediate-return and await-completion), and
+/// on-device native female TTS.
 abstract class VoicePlatformBridge {
   Future<String?> loadString(String key);
   Future<void> saveString(String key, String value);
   Future<bool> hasCachedWav(String filename);
   Future<String> writeCachedWav(String filename, Uint8List wavBytes);
-  Future<void> playBundledAsset(String assetPath);
-  Future<void> playCachedWav(String filename);
+  Future<void> playBundledAsset(
+    String assetPath, {
+    bool waitForCompletion = false,
+  });
+  Future<void> playWavBytes(
+    Uint8List wavBytes, {
+    bool waitForCompletion = false,
+  });
+  Future<void> playCachedWav(
+    String filename, {
+    bool waitForCompletion = false,
+  });
   Future<void> speakOnDeviceFemale({
     required String text,
     required String bcp47Tag,
+    bool waitForCompletion = false,
   });
   Future<void> stopPlayback();
 }
@@ -78,21 +90,37 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   }
 
   @override
-  Future<void> playBundledAsset(String assetPath) async {
+  Future<void> playBundledAsset(
+    String assetPath, {
+    bool waitForCompletion = false,
+  }) async {
     final byteData = await rootBundle.load(assetPath);
     final wavBytes = byteData.buffer.asUint8List(
       byteData.offsetInBytes,
       byteData.lengthInBytes,
     );
+    await playWavBytes(wavBytes, waitForCompletion: waitForCompletion);
+  }
+
+  @override
+  Future<void> playWavBytes(
+    Uint8List wavBytes, {
+    bool waitForCompletion = false,
+  }) async {
     await _channel.invokeMethod<void>('playWavBytes', {
       'bytes': wavBytes,
+      'waitForCompletion': waitForCompletion,
     });
   }
 
   @override
-  Future<void> playCachedWav(String filename) async {
+  Future<void> playCachedWav(
+    String filename, {
+    bool waitForCompletion = false,
+  }) async {
     await _channel.invokeMethod<void>('playCachedWav', {
       'filename': filename,
+      'waitForCompletion': waitForCompletion,
     });
   }
 
@@ -100,10 +128,12 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   Future<void> speakOnDeviceFemale({
     required String text,
     required String bcp47Tag,
+    bool waitForCompletion = false,
   }) async {
     await _channel.invokeMethod<void>('speakOnDeviceFemale', {
       'text': text,
       'bcp47Tag': bcp47Tag,
+      'waitForCompletion': waitForCompletion,
     });
   }
 
@@ -203,7 +233,8 @@ class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
       request.add(utf8.encode(payload));
 
       final response = await request.close().timeout(timeout);
-      final body = await response.transform(utf8.decoder).join().timeout(timeout);
+      final body =
+          await response.transform(utf8.decoder).join().timeout(timeout);
       if (response.statusCode != 200) {
         throw HttpException('HTTP ${response.statusCode} from $model');
       }
@@ -213,14 +244,14 @@ class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
       if (candidates == null || candidates.isEmpty) {
         throw const FormatException('Empty TTS candidates');
       }
-      final content =
-          (candidates.first as Map<String, dynamic>)['content'] as Map<String, dynamic>?;
+      final content = (candidates.first as Map<String, dynamic>)['content']
+          as Map<String, dynamic>?;
       final parts = content?['parts'] as List<dynamic>?;
       if (parts == null || parts.isEmpty) {
         throw const FormatException('Empty TTS audio parts');
       }
-      final inlineData =
-          (parts.first as Map<String, dynamic>)['inlineData'] as Map<String, dynamic>?;
+      final inlineData = (parts.first as Map<String, dynamic>)['inlineData']
+          as Map<String, dynamic>?;
       final b64 = inlineData?['data'] as String?;
       if (b64 == null || b64.isEmpty) {
         throw const FormatException('Missing inline audio bytes');
@@ -268,8 +299,8 @@ class GeminiKoreNeuralSynthesizer implements NeuralVoiceSynthesizer {
     header.setUint8(13, 0x6D);
     header.setUint8(14, 0x74);
     header.setUint8(15, 0x20);
-    header.setUint32(16, 16, Endian.little); // PCM chunk size
-    header.setUint16(20, 1, Endian.little); // AudioFormat = 1 (PCM)
+    header.setUint32(16, 16, Endian.little);
+    header.setUint16(20, 1, Endian.little);
     header.setUint16(22, channels, Endian.little);
     header.setUint32(24, sampleRateHz, Endian.little);
     header.setUint32(28, byteRate, Endian.little);

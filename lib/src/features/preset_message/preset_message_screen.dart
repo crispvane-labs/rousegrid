@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../alarm/alarm_sequencer_controller.dart';
 import '../../voice/preset_message_model.dart';
 import 'preset_message_controller.dart';
 
@@ -7,9 +10,11 @@ class PresetMessageScreen extends StatefulWidget {
   const PresetMessageScreen({
     super.key,
     required this.controller,
+    this.alarmController,
   });
 
   final PresetMessageController controller;
+  final AlarmSequencerController? alarmController;
 
   @override
   State<PresetMessageScreen> createState() => _PresetMessageScreenState();
@@ -18,6 +23,8 @@ class PresetMessageScreen extends StatefulWidget {
 class _PresetMessageScreenState extends State<PresetMessageScreen> {
   late final TextEditingController _messageTextController;
   late final TextEditingController _apiKeyTextController;
+  late final AlarmSequencerController _alarmController;
+  late final bool _ownsAlarmController;
 
   @override
   void initState() {
@@ -28,7 +35,23 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
     _apiKeyTextController = TextEditingController(
       text: widget.controller.userApiKey,
     );
+    if (widget.alarmController != null) {
+      _alarmController = widget.alarmController!;
+      _ownsAlarmController = false;
+    } else {
+      _alarmController = AlarmSequencerController(
+        bridge: widget.controller.bridge,
+      );
+      _ownsAlarmController = true;
+    }
     widget.controller.addListener(_syncFromController);
+    _alarmController.addListener(_onAlarmStateChanged);
+  }
+
+  void _onAlarmStateChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _syncFromController() {
@@ -51,6 +74,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_syncFromController);
+    _alarmController.removeListener(_onAlarmStateChanged);
+    if (_ownsAlarmController) {
+      _alarmController.dispose();
+    }
     _messageTextController.dispose();
     _apiKeyTextController.dispose();
     super.dispose();
@@ -79,7 +106,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
   }
 
   String _themeTooltip(String mode) {
-    switch (currentMode(mode)) {
+    switch (mode) {
       case 'light':
         return 'Light mode active (tap to switch theme)';
       case 'dark':
@@ -89,11 +116,197 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
     }
   }
 
-  String currentMode(String mode) => mode;
+  Widget _buildAlarmSequencerCard(ThemeData theme, ColorScheme colorScheme) {
+    final alarm = _alarmController;
+    final ctrl = widget.controller;
+
+    if (alarm.isRinging) {
+      return Semantics(
+        liveRegion: true,
+        container: true,
+        label: 'Wake-up alarm ringing. '
+            '${alarm.phase.statusLabel(spokenLoopCount: alarm.spokenLoopCount)}',
+        child: Card(
+          key: const Key('active_alarm_ringing_card'),
+          elevation: 2,
+          color: colorScheme.errorContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: colorScheme.error, width: 2),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.alarm_on,
+                      size: 28,
+                      color: colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        alarm.phase.statusLabel(
+                          spokenLoopCount: alarm.spokenLoopCount,
+                        ),
+                        key: const Key('alarm_phase_status_text'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Directionality(
+                  textDirection: alarm.activeAlarmLanguage.isRtl
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surface,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      alarm.activeAlarmMessage,
+                      key: const Key('active_alarm_spoken_message_text'),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Voice: ${alarm.activeAlarmLanguage.badgeLabel} · '
+                  '2-second silence between repetitions',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onErrorContainer,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 64,
+                  child: FilledButton.icon(
+                    key: const Key('stop_alarm_button'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colorScheme.error,
+                      foregroundColor: colorScheme.onError,
+                      textStyle: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    onPressed: () {
+                      alarm.stopAlarm();
+                    },
+                    icon: const Icon(Icons.stop_circle, size: 28),
+                    label: const Text('STOP ALARM'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      key: const Key('idle_alarm_sequencer_card'),
+      elevation: 0,
+      color: colorScheme.primaryContainer.withAlpha(115),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colorScheme.primary.withAlpha(120)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.notifications_active, color: colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Wake-Up Alarm Audio Loop',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Sequence: Rings 2 non-verbal alarm sounds twice, then speaks '
+              'your saved preset message aloud on a continuous loop with a '
+              '2-second silence pause between repetitions until you stop it.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 56,
+              child: FilledButton.icon(
+                key: const Key('trigger_alarm_button'),
+                onPressed: ctrl.isBusy
+                    ? null
+                    : () async {
+                        // Save valid draft edits first if user typed without hitting Save;
+                        // if draft is invalid, surface validation right on the alarm banner.
+                        if (ctrl.hasUnsavedChanges) {
+                          final ok = await ctrl.savePresetMessage();
+                          if (!ok) return;
+                        }
+                        unawaited(
+                          alarm.triggerAlarm(
+                            presetMessage: ctrl.savedMessage,
+                            onBeforeStart: ctrl.markPreviewInterruptedByAlarm,
+                          ),
+                        );
+                      },
+                icon: const Icon(Icons.play_circle_fill),
+                label: const Text('Trigger Wake-Up Alarm Now'),
+              ),
+            ),
+            if (alarm.errorBanner != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                alarm.errorBanner!,
+                key: const Key('alarm_error_banner_text'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (alarm.lastCompletedSummary != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                alarm.lastCompletedSummary!,
+                key: const Key('alarm_stopped_summary_text'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final ctrl = widget.controller;
+    final alarm = _alarmController;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final detected = ctrl.detectedLanguage;
@@ -147,6 +360,10 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                   ),
                   const SizedBox(height: 16),
 
+                  // Feature 2: Deterministic Wake-Up Alarm Loop & High-Contrast STOP Card
+                  _buildAlarmSequencerCard(theme, colorScheme),
+                  const SizedBox(height: 20),
+
                   // Quick Multilingual Preset Chips (English & Mandarin)
                   Wrap(
                     spacing: 10,
@@ -159,25 +376,32 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                           key: const Key('preset_chip_english'),
                           avatar: const Icon(Icons.record_voice_over, size: 18),
                           label: const Text('English Coffee Reminder'),
-                          onPressed: () {
-                            ctrl.applyExamplePreset(
-                              PresetMessageModel.defaultEnglishCoffeeMessage,
-                            );
-                          },
+                          onPressed: alarm.isRinging
+                              ? null
+                              : () {
+                                  ctrl.applyExamplePreset(
+                                    PresetMessageModel
+                                        .defaultEnglishCoffeeMessage,
+                                  );
+                                },
                         ),
                       ),
                       Semantics(
                         button: true,
-                        label: 'Load Mandarin Chinese morning coffee reminder example',
+                        label:
+                            'Load Mandarin Chinese morning coffee reminder example',
                         child: ActionChip(
                           key: const Key('preset_chip_mandarin'),
                           avatar: const Icon(Icons.translate, size: 18),
                           label: const Text('中文早起提醒 (Mandarin)'),
-                          onPressed: () {
-                            ctrl.applyExamplePreset(
-                              PresetMessageModel.defaultMandarinCoffeeMessage,
-                            );
-                          },
+                          onPressed: alarm.isRinging
+                              ? null
+                              : () {
+                                  ctrl.applyExamplePreset(
+                                    PresetMessageModel
+                                        .defaultMandarinCoffeeMessage,
+                                  );
+                                },
                         ),
                       ),
                       Semantics(
@@ -187,9 +411,11 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                           key: const Key('preset_chip_clear'),
                           avatar: const Icon(Icons.clear, size: 18),
                           label: const Text('Clear Text'),
-                          onPressed: () {
-                            ctrl.updateDraftMessage('');
-                          },
+                          onPressed: alarm.isRinging
+                              ? null
+                              : () {
+                                  ctrl.updateDraftMessage('');
+                                },
                         ),
                       ),
                     ],
@@ -204,6 +430,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                     child: TextField(
                       key: const Key('preset_message_textfield'),
                       controller: _messageTextController,
+                      enabled: !alarm.isRinging,
                       minLines: 3,
                       maxLines: 6,
                       onChanged: ctrl.updateDraftMessage,
@@ -282,7 +509,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                         height: 52,
                         child: FilledButton.icon(
                           key: const Key('save_preset_button'),
-                          onPressed: ctrl.isBusy
+                          onPressed: (ctrl.isBusy || alarm.isRinging)
                               ? null
                               : () {
                                   ctrl.savePresetMessage();
@@ -295,7 +522,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                         height: 52,
                         child: FilledButton.tonalIcon(
                           key: const Key('preview_voice_button'),
-                          onPressed: ctrl.isBusy
+                          onPressed: (ctrl.isBusy || alarm.isRinging)
                               ? null
                               : () {
                                   ctrl.previewVoiceOnSpeaker();
@@ -304,7 +531,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                           label: const Text('Preview Female Voice'),
                         ),
                       ),
-                      if (ctrl.isPlayingPreview)
+                      if (ctrl.isPlayingPreview && !alarm.isRinging)
                         SizedBox(
                           height: 52,
                           child: OutlinedButton.icon(
@@ -426,13 +653,16 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
                                 'offline alarm playback.',
                               ),
                               value: ctrl.cloudNeuralOptIn,
-                              onChanged: ctrl.setCloudNeuralOptIn,
+                              onChanged: alarm.isRinging
+                                  ? null
+                                  : ctrl.setCloudNeuralOptIn,
                             ),
                             if (ctrl.cloudNeuralOptIn) ...[
                               const SizedBox(height: 8),
                               TextField(
                                 key: const Key('user_api_key_textfield'),
                                 controller: _apiKeyTextController,
+                                enabled: !alarm.isRinging,
                                 obscureText: true,
                                 enableSuggestions: false,
                                 autocorrect: false,

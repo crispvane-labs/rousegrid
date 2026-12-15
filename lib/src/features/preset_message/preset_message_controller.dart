@@ -403,6 +403,17 @@ class PresetMessageController extends ChangeNotifier {
     }
   }
 
+  VoicePlatformBridge get bridge => _bridge;
+
+  /// Clears the preview-playing UI flag silently when the full alarm takes over
+  /// the hardware speaker channel.
+  void markPreviewInterruptedByAlarm() {
+    if (_isPlayingPreview) {
+      _isPlayingPreview = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> stopVoicePreview() async {
     try {
       await _bridge.stopPlayback();

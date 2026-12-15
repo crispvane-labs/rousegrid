@@ -23,9 +23,10 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
-final class RousegridMacVoiceBridge: NSObject {
+final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
   private var audioPlayer: AVAudioPlayer?
   private let speechSynthesizer = AVSpeechSynthesizer()
+  private var pendingPlaybackCompletion: FlutterResult?
 
   private static let knownFemaleVoiceTokens: [String] = [
     "tingting", "meijia", "sinji", "shanshan", "karen", "zoe", "ava",
@@ -33,6 +34,11 @@ final class RousegridMacVoiceBridge: NSObject {
     "monica", "paulina", "amelie", "audrey", "anna", "helena", "damayanti",
     "kanya", "lekha", "milena", "linh", "laila",
   ]
+
+  override init() {
+    super.init()
+    speechSynthesizer.delegate = self
+  }
 
   func attach(to channel: FlutterMethodChannel) {
     channel.setMethodCallHandler { [weak self] call, result in
@@ -42,6 +48,7 @@ final class RousegridMacVoiceBridge: NSObject {
 
   private func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
+    let waitForCompletion = (args["waitForCompletion"] as? Bool) ?? false
 
     switch call.method {
     case "loadString":
@@ -90,10 +97,18 @@ final class RousegridMacVoiceBridge: NSObject {
       do {
         stopAllOutput()
         let player = try AVAudioPlayer(data: typedData.data)
+        player.delegate = self
         player.prepareToPlay()
-        player.play()
+        if waitForCompletion {
+          pendingPlaybackCompletion = result
+        }
+        let started = player.play()
         audioPlayer = player
-        result(nil)
+        if !waitForCompletion {
+          result(nil)
+        } else if !started {
+          completePendingPlayback()
+        }
       } catch {
         result(FlutterError(code: "AUDIO_ERROR", message: error.localizedDescription, details: nil))
       }
@@ -108,16 +123,25 @@ final class RousegridMacVoiceBridge: NSObject {
       do {
         stopAllOutput()
         let player = try AVAudioPlayer(contentsOf: url)
+        player.delegate = self
         player.prepareToPlay()
-        player.play()
+        if waitForCompletion {
+          pendingPlaybackCompletion = result
+        }
+        let started = player.play()
         audioPlayer = player
-        result(nil)
+        if !waitForCompletion {
+          result(nil)
+        } else if !started {
+          completePendingPlayback()
+        }
       } catch {
         result(FlutterError(code: "AUDIO_ERROR", message: error.localizedDescription, details: nil))
       }
 
     case "speakOnDeviceFemale":
-      guard let text = args["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      guard let text = args["text"] as? String,
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             let bcp47Tag = args["bcp47Tag"] as? String else {
         result(FlutterError(code: "INVALID_ARGS", message: "Missing text or bcp47Tag", details: nil))
         return
@@ -128,8 +152,13 @@ final class RousegridMacVoiceBridge: NSObject {
       utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.96
       utterance.pitchMultiplier = 1.03
       utterance.volume = 1.0
+      if waitForCompletion {
+        pendingPlaybackCompletion = result
+      }
       speechSynthesizer.speak(utterance)
-      result(nil)
+      if !waitForCompletion {
+        result(nil)
+      }
 
     case "stopPlayback":
       stopAllOutput()
@@ -140,14 +169,47 @@ final class RousegridMacVoiceBridge: NSObject {
     }
   }
 
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    if audioPlayer === player {
+      audioPlayer = nil
+    }
+    completePendingPlayback()
+  }
+
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    if audioPlayer === player {
+      audioPlayer = nil
+    }
+    completePendingPlayback()
+  }
+
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    completePendingPlayback()
+  }
+
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+    completePendingPlayback()
+  }
+
+  private func completePendingPlayback() {
+    if let callback = pendingPlaybackCompletion {
+      pendingPlaybackCompletion = nil
+      callback(nil)
+    }
+  }
+
   private func stopAllOutput() {
-    if let player = audioPlayer, player.isPlaying {
-      player.stop()
+    if let player = audioPlayer {
+      player.delegate = nil
+      if player.isPlaying {
+        player.stop()
+      }
     }
     audioPlayer = nil
     if speechSynthesizer.isSpeaking {
       speechSynthesizer.stopSpeaking(at: .immediate)
     }
+    completePendingPlayback()
   }
 
   private func safeCacheUrl(for filename: String) -> URL? {
