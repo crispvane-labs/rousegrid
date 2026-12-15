@@ -7,6 +7,8 @@ import '../../alarm/alarm_schedule_coordinator.dart';
 import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../voice/preset_message_model.dart';
+import '../help/help_center_dialog.dart';
+import '../help/help_topics_repository.dart';
 import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import 'preset_message_controller.dart';
 
@@ -358,19 +360,121 @@ class _PresetMessageScreenState extends State<PresetMessageScreen> {
         title: const Text('Rousegrid'),
         centerTitle: false,
         actions: [
+          // Alphabetized menu bar row: Help, Settings (Master Blueprint Section 2.5)
           Semantics(
             button: true,
-            label: 'Switch Light or Dark mode',
-            child: IconButton(
-              key: const Key('theme_mode_toggle_button'),
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              tooltip: _themeTooltip(ctrl.themeModeName),
-              icon: Icon(_themeIcon(ctrl.themeModeName)),
-              onPressed: () {
-                ctrl.setThemeModeName(_nextThemeMode(ctrl.themeModeName));
+            label: 'Help menu',
+            child: PopupMenuButton<String>(
+              key: const Key('menu_bar_help_button'),
+              tooltip: 'Help',
+              constraints: const BoxConstraints(minWidth: 260),
+              onSelected: (selectedId) {
+                if (selectedId == '__search_help__') {
+                  showRousegridHelpDialog(context: context);
+                } else if (selectedId == 'insert_search_operator') {
+                  showRousegridHelpDialog(
+                    context: context,
+                    initialTopicId: selectedId,
+                    showOperatorChipsExpanded: true,
+                  );
+                } else {
+                  showRousegridHelpDialog(
+                    context: context,
+                    initialTopicId: selectedId,
+                  );
+                }
               },
+              itemBuilder: (menuContext) {
+                final topics = HelpTopicsRepository.entriesForPlatform(
+                  theme.platform,
+                );
+                return <PopupMenuEntry<String>>[
+                  const PopupMenuItem<String>(
+                    key: Key('help_menu_item_search_help'),
+                    value: '__search_help__',
+                    child: Row(
+                      children: [
+                        Icon(Icons.search, size: 18),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Search Help',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  for (final topic in topics)
+                    PopupMenuItem<String>(
+                      key: Key('help_menu_item_${topic.id}'),
+                      value: topic.id,
+                      child: Text(topic.title),
+                    ),
+                ];
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: Text(
+                      'Help',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
+          Semantics(
+            button: true,
+            label: 'Settings menu',
+            child: PopupMenuButton<String>(
+              key: const Key('menu_bar_settings_button'),
+              tooltip: _themeTooltip(ctrl.themeModeName),
+              onSelected: (value) {
+                if (value == 'switch_light_dark') {
+                  ctrl.setThemeModeName(_nextThemeMode(ctrl.themeModeName));
+                }
+              },
+              itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  key: const Key('theme_mode_toggle_button'),
+                  value: 'switch_light_dark',
+                  child: Row(
+                    children: [
+                      Icon(_themeIcon(ctrl.themeModeName), size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Switch Light/Dark modes (${ctrl.themeModeName})',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: Text(
+                      'Settings',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: SafeArea(

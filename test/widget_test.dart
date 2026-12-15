@@ -88,11 +88,16 @@ void main() {
         findsWidgets,
       );
 
-      // 6. Toggle Light / Dark mode button and verify narrow mobile portrait layout (390x844).
+      // 6. Toggle Settings -> Switch Light/Dark modes and verify narrow mobile portrait layout (390x844).
       expect(controller.themeModeName, 'system');
+      await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('theme_mode_toggle_button')));
       await tester.pumpAndSettle();
       expect(controller.themeModeName, 'dark');
+
+      await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('theme_mode_toggle_button')));
       await tester.pumpAndSettle();
       expect(controller.themeModeName, 'light');

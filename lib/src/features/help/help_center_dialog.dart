@@ -1,0 +1,301 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../search/boolean_query_engine.dart';
+import 'help_topics_repository.dart';
+
+Future<void> showRousegridHelpDialog({
+  required BuildContext context,
+  String? initialTopicId,
+  bool showOperatorChipsExpanded = false,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return RousegridHelpDialog(
+        initialTopicId: initialTopicId,
+        showOperatorChipsExpanded: showOperatorChipsExpanded,
+      );
+    },
+  );
+}
+
+class RousegridHelpDialog extends StatefulWidget {
+  const RousegridHelpDialog({
+    super.key,
+    this.initialTopicId,
+    this.showOperatorChipsExpanded = false,
+  });
+
+  final String? initialTopicId;
+  final bool showOperatorChipsExpanded;
+
+  @override
+  State<RousegridHelpDialog> createState() => _RousegridHelpDialogState();
+}
+
+class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
+  late final TextEditingController _searchController;
+  String _query = '';
+  late bool _showOperators;
+  String? _focusedTopicId;
+
+  static const List<MapEntry<String, String>> _operatorInsertChips = [
+    MapEntry('AND', ' AND '),
+    MapEntry('OR', ' OR '),
+    MapEntry('NOT', 'NOT '),
+    MapEntry('"phrase"', '"two seconds"'),
+    MapEntry('(group)', '(mandarin OR voice) '),
+    MapEntry('-exclude', '-coffee '),
+    MapEntry('wildcard*', 'vibrat*'),
+    MapEntry('section:', 'section:privacy'),
+    MapEntry('tag:', 'tag:voice'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController();
+    _showOperators = widget.showOperatorChipsExpanded;
+    _focusedTopicId = widget.initialTopicId;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _insertOperatorSnippet(String snippet) {
+    final current = _searchController.text;
+    final next = current.isEmpty
+        ? snippet.trimLeft()
+        : (current.endsWith(' ') || snippet.startsWith(' ')
+              ? '$current$snippet'
+              : '$current $snippet');
+    setState(() {
+      _query = next;
+      _focusedTopicId = null;
+      _searchController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final platformTopics = HelpTopicsRepository.entriesForPlatform(
+      theme.platform,
+    );
+
+    final List<HelpTopicEntry> filtered = BooleanQueryEngine.filter(
+      records: platformTopics,
+      query: _query,
+    );
+
+    // If opened for a specific topic while search query is empty, put it at top
+    // while keeping all topics searchable.
+    final List<HelpTopicEntry> ordered = List<HelpTopicEntry>.from(filtered);
+    if (_query.trim().isEmpty && _focusedTopicId != null) {
+      ordered.sort((a, b) {
+        if (a.id == _focusedTopicId) return -1;
+        if (b.id == _focusedTopicId) return 1;
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
+    }
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 560),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.help_outline, color: colorScheme.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Rousegrid Help',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: IconButton(
+                      key: const Key('close_help_dialog_button'),
+                      tooltip: 'Close Help',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+
+              // Fixed top item: Search Help (Tockslip / Sheafmark Boolean Search)
+              TextField(
+                key: const Key('help_search_textfield'),
+                controller: _searchController,
+                autofocus: widget.initialTopicId == null,
+                onChanged: (val) {
+                  setState(() {
+                    _query = val;
+                    _focusedTopicId = null;
+                  });
+                },
+                decoration: InputDecoration(
+                  labelText: 'Search Help (Boolean: AND, OR, NOT, "...", tag:)',
+                  hintText: 'e.g., (mandarin OR voice) AND NOT legal',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          key: const Key('clear_help_search_button'),
+                          tooltip: 'Clear search query',
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            setState(() {
+                              _query = '';
+                              _searchController.clear();
+                            });
+                          },
+                        )
+                      : IconButton(
+                          key: const Key('toggle_operator_bar_button'),
+                          tooltip: 'Toggle Insert Search Operator chips',
+                          icon: Icon(
+                            _showOperators ? Icons.expand_less : Icons.tune,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _showOperators = !_showOperators;
+                            });
+                          },
+                        ),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+
+              if (_showOperators) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final chip in _operatorInsertChips)
+                      ActionChip(
+                        key: Key('insert_operator_chip_${chip.key}'),
+                        label: Text(chip.key),
+                        onPressed: () => _insertOperatorSnippet(chip.value),
+                      ),
+                  ],
+                ),
+              ],
+
+              const SizedBox(height: 10),
+              Text(
+                '${ordered.length} matching '
+                '${ordered.length == 1 ? 'topic' : 'topics'}',
+                key: const Key('help_results_count_text'),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+
+              Expanded(
+                child: ordered.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No Help topics match "$_query". Try broadening '
+                          'your Boolean operators or clearing filters.',
+                          key: const Key('help_empty_results_text'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: ordered.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final topic = ordered[index];
+                          final isHighlighted = topic.id == _focusedTopicId;
+                          return Card(
+                            key: Key('help_topic_card_${topic.id}'),
+                            elevation: 0,
+                            color: isHighlighted
+                                ? colorScheme.secondaryContainer
+                                : colorScheme.surfaceContainerLow,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: isHighlighted
+                                    ? colorScheme.primary
+                                    : colorScheme.outlineVariant,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          topic.title,
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'section:${topic.section}',
+                                          style: theme.textTheme.labelSmall,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    topic.body,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
