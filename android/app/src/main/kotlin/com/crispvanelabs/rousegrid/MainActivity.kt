@@ -2,6 +2,7 @@ package com.crispvanelabs.rousegrid
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -82,6 +83,14 @@ class MainActivity : FlutterActivity() {
 
     private val clockAndTimezoneReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED) {
+                if (RousegridAlarmScheduler.isFocusOrDoNotDisturbActive(applicationContext)) {
+                    pendingNativeAlarmLaunch = false
+                    stopAllOutput()
+                }
+                pushCurrentFocusOrDndToFlutter()
+                return
+            }
             RousegridAlarmScheduler.rescheduleStoredDailyAlarmIfEnabled(applicationContext)
             pushCurrentDeviceTimeZoneToFlutter()
         }
@@ -104,12 +113,14 @@ class MainActivity : FlutterActivity() {
         registerVolumeChangeReceiverIfNeeded()
         pushCurrentDeviceVolumeToFlutter()
         pushCurrentDeviceTimeZoneToFlutter()
+        pushCurrentFocusOrDndToFlutter()
     }
 
     override fun onResume() {
         super.onResume()
         pushCurrentDeviceVolumeToFlutter()
         pushCurrentDeviceTimeZoneToFlutter()
+        pushCurrentFocusOrDndToFlutter()
     }
 
     override fun onStop() {
@@ -181,6 +192,7 @@ class MainActivity : FlutterActivity() {
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     addAction(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
                 }
@@ -248,6 +260,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun pushCurrentFocusOrDndToFlutter() {
+        val status = RousegridAlarmScheduler.readFocusOrDoNotDisturbMap(applicationContext)
+        mainHandler.post {
+            voiceMethodChannel?.invokeMethod("onFocusOrDndChanged", status)
+        }
+    }
+
     private fun pushCurrentDeviceVolumeToFlutter() {
         val normalized = readNormalizedDeviceVolume()
         mainHandler.post {
@@ -264,6 +283,11 @@ class MainActivity : FlutterActivity() {
     private fun captureAlarmTriggerFromIntent(incoming: Intent?) {
         if (incoming?.getBooleanExtra(RousegridAlarmReceiver.EXTRA_ALARM_TRIGGERED, false) == true) {
             incoming.removeExtra(RousegridAlarmReceiver.EXTRA_ALARM_TRIGGERED)
+            if (RousegridAlarmScheduler.isFocusOrDoNotDisturbActive(applicationContext)) {
+                pendingNativeAlarmLaunch = false
+                stopAllOutput()
+                return
+            }
             pendingNativeAlarmLaunch = true
             mainHandler.post {
                 voiceMethodChannel?.invokeMethod("onNativeAlarmTriggered", null)
@@ -652,7 +676,16 @@ class MainActivity : FlutterActivity() {
                 result.success(readDeviceTimeZoneInfoMap())
             }
 
+            "getFocusOrDndStatus" -> {
+                result.success(RousegridAlarmScheduler.readFocusOrDoNotDisturbMap(applicationContext))
+            }
+
             "consumePendingAlarmTrigger" -> {
+                if (RousegridAlarmScheduler.isFocusOrDoNotDisturbActive(applicationContext)) {
+                    pendingNativeAlarmLaunch = false
+                    result.success(false)
+                    return
+                }
                 val wasPending = pendingNativeAlarmLaunch
                 pendingNativeAlarmLaunch = false
                 result.success(wasPending)

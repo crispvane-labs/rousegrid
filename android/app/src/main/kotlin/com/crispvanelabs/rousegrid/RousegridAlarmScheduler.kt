@@ -19,11 +19,27 @@ object RousegridAlarmScheduler {
     private const val DEFAULT_REMINDER =
         "Do not drink coffee right after waking up — drink a full glass of water first."
 
-    private const val ALARM_CHANNEL_ID = "rousegrid_wakeup_alarm_v2"
-    private const val ALARM_SILENT_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_vibrate_v1"
+    private const val ALARM_CHANNEL_ID = "rousegrid_wakeup_alarm_v3"
+    private const val ALARM_SILENT_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_vibrate_v2"
     private const val DAILY_ALARM_REQ_CODE = 8801
     private const val FULL_SCREEN_REQ_CODE = 8802
     const val ALARM_NOTIFICATION_ID = 8803
+
+    fun isFocusOrDoNotDisturbActive(context: Context): Boolean {
+        val app = context.applicationContext ?: context
+        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+        val filter = nm.currentInterruptionFilter
+        return filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+    }
+
+    fun readFocusOrDoNotDisturbMap(context: Context): Map<String, Any> {
+        return mapOf(
+            "isActive" to isFocusOrDoNotDisturbActive(context),
+            "modeLabel" to "Do Not Disturb",
+        )
+    }
 
     fun deviceProtectedContext(context: Context): Context {
         val app = context.applicationContext ?: context
@@ -126,6 +142,11 @@ object RousegridAlarmScheduler {
 
     fun postFullScreenAlarmNotificationAndLaunch(context: Context) {
         val app = context.applicationContext ?: context
+        if (isFocusOrDoNotDisturbActive(app)) {
+            // Strict Focus / Do Not Disturb limit: do not sound, do not vibrate, no visual pop-up.
+            dismissAlarmNotification(app)
+            return
+        }
         val prefs = deviceProtectedContext(app)
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val message = prefs.getString(MESSAGE_STORAGE_KEY, null)
@@ -159,6 +180,7 @@ object RousegridAlarmScheduler {
                     ).apply {
                         description = "Full-screen wake-up spoken reminder alerts synced with phone volume"
                         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                        setBypassDnd(false)
                         enableVibration(outputMode == "audible_and_vibration")
                         // Silent channel sound so Rousegrid's volume-synced Wake-Up Alarm Audio Loop
                         // controls speaker output cleanly without a competing STREAM_ALARM ringtone.
@@ -173,6 +195,7 @@ object RousegridAlarmScheduler {
                     ).apply {
                         description = "0 dB silent vibration-only wake-up alerts"
                         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                        setBypassDnd(false)
                         enableVibration(true)
                         setSound(null, null)
                     }
@@ -184,7 +207,7 @@ object RousegridAlarmScheduler {
                     .setContentTitle("Rousegrid Wake-Up Reminder")
                     .setContentText(message)
                     .setStyle(Notification.BigTextStyle().bigText(message))
-                    .setCategory(Notification.CATEGORY_ALARM)
+                    .setCategory(Notification.CATEGORY_REMINDER)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setOngoing(true)
                     .setAutoCancel(true)

@@ -32,6 +32,7 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   private var pendingPlaybackCompletion: FlutterResult?
   private weak var methodChannel: FlutterMethodChannel?
   private var pendingNativeAlarmLaunch: Bool = false
+  private var macDoNotDisturbActive: Bool = false
   private var fallbackSecrets: [String: String] = [:]
   private static let keychainService = "com.crispvanelabs.rousegrid"
   private static let alarmLoopSoundFilename = "rousegrid_alarm_loop.wav"
@@ -60,10 +61,49 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       name: NSNotification.Name.NSSystemClockDidChange,
       object: nil
     )
+    DistributedNotificationCenter.default().addObserver(
+      self,
+      selector: #selector(handleMacDoNotDisturbEnabled(_:)),
+      name: NSNotification.Name("_NSDoNotDisturbEnabledNotification"),
+      object: nil
+    )
+    DistributedNotificationCenter.default().addObserver(
+      self,
+      selector: #selector(handleMacDoNotDisturbDisabled(_:)),
+      name: NSNotification.Name("_NSDoNotDisturbDisabledNotification"),
+      object: nil
+    )
   }
 
   deinit {
     NotificationCenter.default.removeObserver(self)
+    DistributedNotificationCenter.default().removeObserver(self)
+  }
+
+  @objc private func handleMacDoNotDisturbEnabled(_ notification: Notification) {
+    macDoNotDisturbActive = true
+    pendingNativeAlarmLaunch = false
+    stopAllOutput()
+    pushMacFocusOrDndStatus()
+  }
+
+  @objc private func handleMacDoNotDisturbDisabled(_ notification: Notification) {
+    macDoNotDisturbActive = false
+    pushMacFocusOrDndStatus()
+  }
+
+  private func currentFocusOrDndStatusMap() -> [String: Any] {
+    return [
+      "isActive": macDoNotDisturbActive,
+      "modeLabel": "Do Not Disturb",
+    ]
+  }
+
+  private func pushMacFocusOrDndStatus() {
+    let status = currentFocusOrDndStatusMap()
+    DispatchQueue.main.async { [weak self] in
+      self?.methodChannel?.invokeMethod("onFocusOrDndChanged", arguments: status)
+    }
   }
 
   @objc private func handleSystemClockOrTimeZoneChange(_ notification: Notification) {
@@ -286,7 +326,15 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     case "getDeviceTimeZoneInfo":
       result(currentTimeZoneInfoMap())
 
+    case "getFocusOrDndStatus":
+      result(currentFocusOrDndStatusMap())
+
     case "consumePendingAlarmTrigger":
+      if macDoNotDisturbActive {
+        pendingNativeAlarmLaunch = false
+        result(false)
+        return
+      }
       let wasPending = pendingNativeAlarmLaunch
       pendingNativeAlarmLaunch = false
       result(wasPending)
@@ -352,7 +400,9 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       content.title = "Rousegrid Wake-Up Reminder"
       content.body = message
       if #available(macOS 12.0, *) {
-        content.interruptionLevel = .timeSensitive
+        // Strictly use .active (never .timeSensitive or .critical) so macOS Focus /
+        // Do Not Disturb suppresses visual notification pop-ups and sounds.
+        content.interruptionLevel = .active
       }
       if playSound {
         if self.ensureNotificationAlarmLoopWav() {
@@ -387,6 +437,12 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    if macDoNotDisturbActive {
+      pendingNativeAlarmLaunch = false
+      stopAllOutput()
+      completionHandler([])
+      return
+    }
     if notification.request.identifier == "rousegrid.daily_wakeup_alarm" {
       pendingNativeAlarmLaunch = true
       DispatchQueue.main.async { [weak self] in

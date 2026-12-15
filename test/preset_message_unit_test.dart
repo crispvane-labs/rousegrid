@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rousegrid/src/alarm/device_timezone_info.dart';
+import 'package:rousegrid/src/alarm/focus_dnd_status.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
 import 'package:rousegrid/src/voice/language_detector.dart';
 import 'package:rousegrid/src/voice/preset_message_model.dart';
@@ -34,9 +35,14 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
     utcOffsetMinutes: 660,
     isDaylightSaving: true,
   );
+  FocusDndStatus simulatedFocusDndStatus = const FocusDndStatus(
+    isActive: false,
+    modeLabel: 'Do Not Disturb',
+  );
   Future<void> Function()? nativeAlarmTriggerHandler;
   void Function(double volumeLevel)? deviceVolumeChangedHandler;
   void Function(DeviceTimeZoneInfo info)? deviceTimeZoneChangedHandler;
+  void Function(FocusDndStatus status)? focusOrDndChangedHandler;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
@@ -212,6 +218,23 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   void emitSimulatedTimeZoneChange(DeviceTimeZoneInfo nextInfo) {
     simulatedTimeZoneInfo = nextInfo;
     deviceTimeZoneChangedHandler?.call(nextInfo);
+  }
+
+  @override
+  Future<FocusDndStatus> getFocusOrDndStatus() async {
+    return simulatedFocusDndStatus;
+  }
+
+  @override
+  void setFocusOrDndChangedHandler(
+    void Function(FocusDndStatus status)? handler,
+  ) {
+    focusOrDndChangedHandler = handler;
+  }
+
+  void emitSimulatedFocusOrDndChange(FocusDndStatus nextStatus) {
+    simulatedFocusDndStatus = nextStatus;
+    focusOrDndChangedHandler?.call(nextStatus);
   }
 
   @override

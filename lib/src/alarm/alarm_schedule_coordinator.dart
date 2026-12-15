@@ -53,6 +53,13 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
 
   void _onPresetControllerChanged() {
     if (_isDisposed) return;
+    if (presetController.focusDndStatus.isActive && alarmController.isRinging) {
+      unawaited(
+        alarmController.suppressActiveAlarmForFocusOrDnd(
+          presetController.focusDndStatus,
+        ),
+      );
+    }
     _syncScheduleTimer();
     if (!_checkedInitialNativeTrigger && presetController.isInitialized) {
       _checkedInitialNativeTrigger = true;
@@ -87,6 +94,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
           maxAlertMinutes: presetController.maxAlertMinutes,
           outputMode: presetController.alarmOutputMode,
           onBeforeStart: presetController.markPreviewInterruptedByAlarm,
+          silentSuppression: true,
         ),
       );
     }
@@ -182,6 +190,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
           maxAlertMinutes: presetController.maxAlertMinutes,
           outputMode: presetController.alarmOutputMode,
           onBeforeStart: presetController.markPreviewInterruptedByAlarm,
+          silentSuppression: true,
         ),
       );
     }

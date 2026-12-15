@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFoundation
 import Flutter
+import Intents
 import Security
 import UIKit
 import UserNotifications
@@ -94,6 +95,22 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     DispatchQueue.main.async { [weak self] in
       self?.methodChannel?.invokeMethod("onDeviceTimeZoneChanged", arguments: snapshot)
     }
+  }
+
+  private func currentFocusOrDndStatusMap() -> [String: Any] {
+    let label = UIDevice.current.userInterfaceIdiom == .pad ? "Do Not Disturb" : "Focus Mode"
+    var isFocused = false
+    if #available(iOS 15.0, *) {
+      let center = INFocusStatusCenter.default
+      if center.authorizationStatus == .authorized,
+         let focused = center.focusStatus.isFocused {
+        isFocused = focused
+      }
+    }
+    return [
+      "isActive": isFocused,
+      "modeLabel": label,
+    ]
   }
 
   private func currentTimeZoneInfoMap() -> [String: Any] {
@@ -323,7 +340,15 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     case "getDeviceTimeZoneInfo":
       result(currentTimeZoneInfoMap())
 
+    case "getFocusOrDndStatus":
+      result(currentFocusOrDndStatusMap())
+
     case "consumePendingAlarmTrigger":
+      if (currentFocusOrDndStatusMap()["isActive"] as? Bool) == true {
+        pendingNativeAlarmLaunch = false
+        result(false)
+        return
+      }
       let wasPending = pendingNativeAlarmLaunch
       pendingNativeAlarmLaunch = false
       result(wasPending)
@@ -389,7 +414,9 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       content.title = "Rousegrid Wake-Up Reminder"
       content.body = message
       if #available(iOS 15.0, *) {
-        content.interruptionLevel = .timeSensitive
+        // Strictly use .active (never .timeSensitive or .critical) so iOS Focus Mode
+        // and iPadOS Do Not Disturb suppress banner pop-up, sound, and vibration.
+        content.interruptionLevel = .active
       }
       if playSound {
         if self.ensureNotificationAlarmLoopWav() {
@@ -424,6 +451,12 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    if (currentFocusOrDndStatusMap()["isActive"] as? Bool) == true {
+      pendingNativeAlarmLaunch = false
+      stopAllOutput()
+      completionHandler([])
+      return
+    }
     if notification.request.identifier == "rousegrid.daily_wakeup_alarm" {
       pendingNativeAlarmLaunch = true
       DispatchQueue.main.async { [weak self] in

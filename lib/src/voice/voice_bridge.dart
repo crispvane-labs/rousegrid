@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 import '../alarm/device_timezone_info.dart';
+import '../alarm/focus_dnd_status.dart';
 import 'language_detector.dart';
 import 'preset_message_model.dart';
 
@@ -82,6 +83,11 @@ abstract class VoicePlatformBridge {
   void setDeviceTimeZoneChangedHandler(
     void Function(DeviceTimeZoneInfo info)? handler,
   ) {}
+  Future<FocusDndStatus> getFocusOrDndStatus() async =>
+      const FocusDndStatus(isActive: false);
+  void setFocusOrDndChangedHandler(
+    void Function(FocusDndStatus status)? handler,
+  ) {}
   Future<bool> consumePendingAlarmTrigger() async => false;
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
@@ -98,6 +104,7 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   Future<void> Function()? _nativeAlarmTriggerHandler;
   void Function(double volumeLevel)? _deviceVolumeChangedHandler;
   void Function(DeviceTimeZoneInfo info)? _deviceTimeZoneChangedHandler;
+  void Function(FocusDndStatus status)? _focusOrDndChangedHandler;
 
   @override
   Future<String?> loadString(String key) async {
@@ -279,6 +286,29 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   }
 
   @override
+  Future<FocusDndStatus> getFocusOrDndStatus() async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'getFocusOrDndStatus',
+      );
+      return FocusDndStatus.fromNativeMap(map);
+    } catch (_) {
+      return FocusDndStatus(
+        isActive: FocusDndStatus.probeWindowsFocusAssistIfApplicable(),
+        modeLabel: FocusDndStatus.defaultModeLabelForPlatform(),
+      );
+    }
+  }
+
+  @override
+  void setFocusOrDndChangedHandler(
+    void Function(FocusDndStatus status)? handler,
+  ) {
+    _focusOrDndChangedHandler = handler;
+    _refreshMethodCallHandler();
+  }
+
+  @override
   Future<bool> consumePendingAlarmTrigger() async {
     final triggered = await _channel.invokeMethod<bool>(
       'consumePendingAlarmTrigger',
@@ -295,7 +325,8 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   void _refreshMethodCallHandler() {
     if (_nativeAlarmTriggerHandler == null &&
         _deviceVolumeChangedHandler == null &&
-        _deviceTimeZoneChangedHandler == null) {
+        _deviceTimeZoneChangedHandler == null &&
+        _focusOrDndChangedHandler == null) {
       _channel.setMethodCallHandler(null);
       return;
     }
@@ -321,6 +352,12 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
         _deviceTimeZoneChangedHandler?.call(
           DeviceTimeZoneInfo.fromNativeMap(map),
         );
+      } else if (call.method == 'onFocusOrDndChanged') {
+        final raw = call.arguments;
+        final map = raw is Map
+            ? raw.map((k, v) => MapEntry(k.toString(), v))
+            : (raw is bool ? <String, dynamic>{'isActive': raw} : null);
+        _focusOrDndChangedHandler?.call(FocusDndStatus.fromNativeMap(map));
       }
       return null;
     });

@@ -7,6 +7,7 @@ import '../../alarm/alarm_output_mode.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../alarm/device_timezone_info.dart';
+import '../../alarm/focus_dnd_status.dart';
 import '../../search/boolean_query_engine.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
@@ -35,6 +36,7 @@ class PresetMessageController extends ChangeNotifier {
             neuralSynthesizer ?? const GeminiKoreNeuralSynthesizer() {
     _bridge.setDeviceVolumeChangedHandler(_handleDeviceVolumeChanged);
     _bridge.setDeviceTimeZoneChangedHandler(_handleDeviceTimeZoneChanged);
+    _bridge.setFocusOrDndChangedHandler(_handleFocusOrDndChanged);
   }
 
   static const String _savedMessageStorageKey = 'rousegrid.preset_message.v1';
@@ -91,6 +93,7 @@ class PresetMessageController extends ChangeNotifier {
   bool _osSchedulePermissionDenied = false;
   double _deviceVolumeLevel = 1.0;
   DeviceTimeZoneInfo _deviceTimeZoneInfo = DeviceTimeZoneInfo.fromSystemClock();
+  FocusDndStatus _focusDndStatus = const FocusDndStatus(isActive: false);
   int _clockZoneSyncGeneration = 0;
   bool _isDisposed = false;
 
@@ -170,6 +173,7 @@ class PresetMessageController extends ChangeNotifier {
   int get deviceVolumePercent =>
       (_deviceVolumeLevel.clamp(0.0, 1.0) * 100).round();
   DeviceTimeZoneInfo get deviceTimeZoneInfo => _deviceTimeZoneInfo;
+  FocusDndStatus get focusDndStatus => _focusDndStatus;
   int get clockZoneSyncGeneration => _clockZoneSyncGeneration;
   String? validationErrorForEntry(String entryId) =>
       _entryValidationErrors[entryId];
@@ -285,6 +289,7 @@ class PresetMessageController extends ChangeNotifier {
         notify: false,
         resyncArmedIfChanged: false,
       );
+      await refreshFocusOrDndStatus(notify: false);
       await _refreshTierIndicator(draftMessage, _detectedLanguage);
       if (_dailySchedule.isEnabled) {
         await _resyncArmedNativeScheduleIfEnabled();
@@ -414,6 +419,32 @@ class PresetMessageController extends ChangeNotifier {
     }
     if (!_isDisposed) {
       notifyListeners();
+    }
+  }
+
+  /// Queries the active OS Focus Mode (`iOS`) or `'Do Not Disturb'` (`Android`,
+  /// `iPadOS`, `macOS`, `Windows`, and other platforms) state.
+  Future<FocusDndStatus> refreshFocusOrDndStatus({bool notify = true}) async {
+    try {
+      final status = await _bridge.getFocusOrDndStatus();
+      if (_focusDndStatus != status) {
+        _focusDndStatus = status;
+        if (notify && !_isDisposed) {
+          notifyListeners();
+        }
+      }
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+    return _focusDndStatus;
+  }
+
+  void _handleFocusOrDndChanged(FocusDndStatus nextStatus) {
+    if (_focusDndStatus != nextStatus) {
+      _focusDndStatus = nextStatus;
+      if (!_isDisposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -1269,6 +1300,7 @@ class PresetMessageController extends ChangeNotifier {
     _isDisposed = true;
     _bridge.setDeviceVolumeChangedHandler(null);
     _bridge.setDeviceTimeZoneChangedHandler(null);
+    _bridge.setFocusOrDndChangedHandler(null);
     _apiKeySaveDebounce?.cancel();
     _apiKeySaveDebounce = null;
     super.dispose();

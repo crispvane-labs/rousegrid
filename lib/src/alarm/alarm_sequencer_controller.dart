@@ -9,6 +9,7 @@ import '../voice/voice_bridge.dart';
 import 'alarm_chime_generator.dart';
 import 'alarm_output_mode.dart';
 import 'alert_time_limit_model.dart';
+import 'focus_dnd_status.dart';
 
 enum AlarmRingPhase {
   idle,
@@ -133,6 +134,7 @@ class AlarmSequencerController extends ChangeNotifier {
   int _activeMaxAlertMinutes = AlertTimeLimitModel.defaultMinutes;
   int _remainingSeconds = AlertTimeLimitModel.defaultMinutes * 60;
   bool _stoppedByMaxTimeLimit = false;
+  bool _suppressedByFocusOrDnd = false;
 
   String _activeAlarmMessage = PresetMessageModel.defaultEnglishCoffeeMessage;
   List<String> _activeAlarmMessages = const <String>[
@@ -161,6 +163,7 @@ class AlarmSequencerController extends ChangeNotifier {
   int get activeMaxAlertMinutes => _activeMaxAlertMinutes;
   int get remainingSeconds => _remainingSeconds;
   bool get stoppedByMaxTimeLimit => _stoppedByMaxTimeLimit;
+  bool get suppressedByFocusOrDnd => _suppressedByFocusOrDnd;
   String get activeAlarmMessage => _activeAlarmMessage;
   List<String> get activeAlarmMessages => _activeAlarmMessages;
   DetectedLanguage get activeAlarmLanguage => _activeAlarmLanguage;
@@ -235,6 +238,7 @@ class AlarmSequencerController extends ChangeNotifier {
     Duration? maxDurationOverrideForTesting,
     VoidCallback? onBeforeStart,
     int? maxSpokenLoopsForTesting,
+    bool silentSuppression = false,
   }) async {
     final candidateList = (presetMessages != null && presetMessages.isNotEmpty)
         ? presetMessages
@@ -268,6 +272,29 @@ class AlarmSequencerController extends ChangeNotifier {
     if (_isDisposed || _triggerTicket != myTicket) {
       return;
     }
+
+    // Feature 12: Enforce strict Focus Mode / Do Not Disturb suppression limit
+    // (no sound, no vibration, no visual notification or ringing pop-up).
+    try {
+      final focusDnd = await _bridge.getFocusOrDndStatus();
+      if (_isDisposed || _triggerTicket != myTicket) {
+        return;
+      }
+      if (focusDnd.isActive) {
+        _suppressedByFocusOrDnd = true;
+        _errorBanner = null;
+        if (!silentSuppression) {
+          _lastCompletedSummary =
+              'Alarm suppressed because ${focusDnd.modeLabel} is turned on '
+              '(no sound, no vibration, no notification pop-up).';
+        }
+        notifyListeners();
+        return;
+      }
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+
     onBeforeStart?.call();
 
     final normalizedMessage = normalizedMessages.first;
@@ -284,6 +311,7 @@ class AlarmSequencerController extends ChangeNotifier {
     _activeMaxAlertMinutes = clampedMinutes;
     _remainingSeconds = effectiveDuration.inSeconds;
     _stoppedByMaxTimeLimit = false;
+    _suppressedByFocusOrDnd = false;
     _spokenLoopCount = 0;
     _vibrationPulseCount = 0;
     _errorBanner = null;
@@ -524,6 +552,23 @@ class AlarmSequencerController extends ChangeNotifier {
       if (completer != null && !completer.isCompleted) {
         completer.complete();
       }
+    }
+  }
+
+  /// Immediately stops and suppresses any active ringing alarm when OS Focus Mode
+  /// or `'Do Not Disturb'` is turned on while an alarm is in progress.
+  Future<void> suppressActiveAlarmForFocusOrDnd(FocusDndStatus status) async {
+    if (!status.isActive) return;
+    _suppressedByFocusOrDnd = true;
+    if (!isRinging) {
+      if (!_isDisposed) notifyListeners();
+      return;
+    }
+    await _stopInternal(recordSummary: false, stoppedByTimeLimit: false);
+    _suppressedByFocusOrDnd = true;
+    _lastCompletedSummary = null;
+    if (!_isDisposed) {
+      notifyListeners();
     }
   }
 

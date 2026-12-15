@@ -104,6 +104,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       _scheduleCoordinator.handleAppResumed();
       unawaited(widget.controller.refreshDeviceVolumeLevel());
       unawaited(widget.controller.refreshDeviceTimeZoneInfo());
+      unawaited(widget.controller.refreshFocusOrDndStatus());
       unawaited(widget.controller.refreshArmedSchedulePermissionStatus());
     }
   }
@@ -1087,6 +1088,26 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                             key: const Key('timezone_dst_sync_status_text'),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            ctrl.focusDndStatus.isActive
+                                ? 'Focus / Do Not Disturb Limit: '
+                                      '${ctrl.focusDndStatus.modeLabel} is ON — '
+                                      'alarm will not sound, will not vibrate, '
+                                      'and shows no notification pop-up'
+                                : 'Focus / Do Not Disturb Limit: '
+                                      'Muted automatically (no sound, vibration, '
+                                      'or pop-up) if Focus Mode or Do Not Disturb is ON',
+                            key: const Key('focus_dnd_limit_status_text'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: ctrl.focusDndStatus.isActive
+                                  ? colorScheme.onSurface
+                                  : colorScheme.onSurfaceVariant,
+                              fontWeight: ctrl.focusDndStatus.isActive
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
                             ),
                           ),
                           if (ctrl.osSchedulePermissionDenied) ...[
