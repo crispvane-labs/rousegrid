@@ -400,9 +400,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
             ),
             const SizedBox(height: 6),
             Text(
-              'Sequence: Rings 2 non-verbal alarm sounds twice, then speaks '
-              'your saved preset message aloud on a continuous loop with a '
-              '2-second silence pause between repetitions until you stop it.',
+              'Rings 2 non-verbal alarm sounds twice, then 2-second silence '
+              'pause, then speaks your saved preset message aloud on a '
+              'continuous loop, with a 2-second silence pause, then rings 2 '
+              'non-verbal alarm sounds twice, then 2-second silence pause, '
+              'then speaks your saved preset message aloud on a continuous '
+              'loop, with a 2-second silence pause, then rings 2 non-verbal '
+              'alarm sounds twice; repeat cycle until you stop it.',
+              key: const Key('alarm_sequence_description_text'),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),

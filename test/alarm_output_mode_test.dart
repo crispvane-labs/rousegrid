@@ -62,7 +62,7 @@ void main() {
 
       expect(bridge.vibrationPulseCalls, 0);
       expect(bridge.stopVibrationCalls, 0);
-      expect(bridge.playedWavBytesCount, 2);
+      expect(bridge.playedWavBytesCount, 4);
       expect(bridge.lastPlayedBundledAsset, PresetMessageModel.bundledEnglishAsset);
     });
 
@@ -89,8 +89,14 @@ void main() {
           'wavBytes:$chimeLen:wait=true',
           'vibratePulse',
           'wavBytes:$chimeLen:wait=true',
+          'pause:2000ms',
           'vibratePulse',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
+          'pause:2000ms',
+          'vibratePulse',
+          'wavBytes:$chimeLen:wait=true',
+          'vibratePulse',
+          'wavBytes:$chimeLen:wait=true',
           'pause:2000ms',
           'vibratePulse',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
@@ -98,7 +104,7 @@ void main() {
           'stopPlayback',
         ]),
       );
-      expect(bridge.vibrationPulseCalls, 4);
+      expect(bridge.vibrationPulseCalls, 6);
     });
 
     test('Vibration Only mode emits strictly zero speaker audio calls and enforces max time limit cutoff', () async {
@@ -123,8 +129,8 @@ void main() {
       expect(bridge.lastOnDeviceText, isNull);
       expect(bridge.stopCalls, 0);
 
-      // 2 lead-in pulses + 2 loop pulses = 4 vibration pulses + 1 stopVibration.
-      expect(bridge.vibrationPulseCalls, 4);
+      // 2 cycles x (2 chime pulses + 1 spoken-phase pulse) = 6 vibration pulses + 1 stopVibration.
+      expect(bridge.vibrationPulseCalls, 6);
       expect(bridge.stopVibrationCalls, 1);
       expect(
         alarm.lastCompletedSummary,

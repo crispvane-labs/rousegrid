@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rousegrid/main.dart';
 import 'package:rousegrid/src/alarm/alarm_output_mode.dart';
 import 'package:rousegrid/src/alarm/alarm_sequencer_controller.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';

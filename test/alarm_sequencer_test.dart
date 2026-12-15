@@ -44,7 +44,7 @@ void main() {
   });
 
   group('AlarmSequencerController deterministic sequence & 2s loop', () {
-    test('rings 2 non-verbal sounds twice, then loops spoken message with exact 2-second pauses', () async {
+    test('repeats [2x2 non-verbal chimes -> 2s pause -> spoken message -> 2s pause] cycle deterministically', () async {
       final bridge = FakeVoicePlatformBridge();
       final recordedPauses = <Duration>[];
 
@@ -65,11 +65,21 @@ void main() {
       expect(
         bridge.eventTrace,
         equals([
+          // Cycle 1: 2 non-verbal sounds twice -> 2s pause -> spoken message -> 2s pause
           'wavBytes:$chimeLen:wait=true',
           'wavBytes:$chimeLen:wait=true',
-          'bundled:assets/audio/preset_zh_kore.wav:wait=true',
           'pause:2000ms',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
+          'pause:2000ms',
+          // Cycle 2: 2 non-verbal sounds twice -> 2s pause -> spoken message -> 2s pause
+          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$chimeLen:wait=true',
+          'pause:2000ms',
+          'bundled:assets/audio/preset_zh_kore.wav:wait=true',
+          'pause:2000ms',
+          // Cycle 3: 2 non-verbal sounds twice -> 2s pause -> spoken message -> stop
+          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$chimeLen:wait=true',
           'pause:2000ms',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
           'stopPlayback',
@@ -77,22 +87,28 @@ void main() {
       );
       expect(
         recordedPauses,
-        equals([const Duration(seconds: 2), const Duration(seconds: 2)]),
+        equals(List<Duration>.filled(5, const Duration(seconds: 2))),
       );
       expect(alarm.isRinging, isFalse);
       expect(alarm.spokenLoopCount, 3);
     });
 
-    test('loops custom multilingual text via on-device native female voice and cancels immediately on stopAlarm', () async {
+    test('loops custom multilingual text via on-device native female voice and cancels immediately on stopAlarm during 2s pause', () async {
       final bridge = FakeVoicePlatformBridge();
-      final pauseEntered = Completer<void>();
+      int pauseCallCount = 0;
+      final postSpeakPauseEntered = Completer<void>();
 
       final alarm = AlarmSequencerController(
         bridge: bridge,
         pauseScheduler: (duration, cancelSignal) async {
           expect(duration, const Duration(seconds: 2));
-          if (!pauseEntered.isCompleted) {
-            pauseEntered.complete();
+          pauseCallCount += 1;
+          if (pauseCallCount == 1) {
+            // Allow post-chime 2-second pause to finish so speech executes.
+            return;
+          }
+          if (!postSpeakPauseEntered.isCompleted) {
+            postSpeakPauseEntered.complete();
           }
           await cancelSignal;
         },
@@ -102,7 +118,7 @@ void main() {
         presetMessage: '朝起きてすぐにコーヒーを飲まないでください',
       );
 
-      await pauseEntered.future;
+      await postSpeakPauseEntered.future;
       expect(alarm.isRinging, isTrue);
       expect(alarm.phase, AlarmRingPhase.twoSecondPause);
       expect(alarm.activeAlarmLanguage.bcp47Tag, 'ja-JP');
@@ -199,6 +215,18 @@ void main() {
       final triggerFinder = find.byKey(const Key('trigger_alarm_button'));
       expect(triggerFinder, findsOneWidget);
       expect(tester.getSize(triggerFinder).height, greaterThanOrEqualTo(48));
+      expect(
+        find.text(
+          'Rings 2 non-verbal alarm sounds twice, then 2-second silence '
+          'pause, then speaks your saved preset message aloud on a '
+          'continuous loop, with a 2-second silence pause, then rings 2 '
+          'non-verbal alarm sounds twice, then 2-second silence pause, '
+          'then speaks your saved preset message aloud on a continuous '
+          'loop, with a 2-second silence pause, then rings 2 non-verbal '
+          'alarm sounds twice; repeat cycle until you stop it.',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(triggerFinder);
       await tester.pump();

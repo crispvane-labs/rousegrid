@@ -14,6 +14,7 @@ enum AlarmRingPhase {
   idle,
   nonVerbalPair1,
   nonVerbalPair2,
+  postChimePause,
   speakingPresetMessage,
   twoSecondPause,
 }
@@ -31,13 +32,15 @@ extension AlarmRingPhaseLabels on AlarmRingPhase {
         case AlarmRingPhase.idle:
           return 'Alarm idle';
         case AlarmRingPhase.nonVerbalPair1:
-          return 'Lead-in vibration pulse (1 of 2 · Silent speaker)…';
+          return 'Alarm vibration pulse (1 of 2 · Silent speaker)…';
         case AlarmRingPhase.nonVerbalPair2:
-          return 'Lead-in vibration pulse (2 of 2 · Silent speaker)…';
+          return 'Alarm vibration pulse (2 of 2 · Silent speaker)…';
+        case AlarmRingPhase.postChimePause:
+          return '2-second silence pause before reminder pulse…';
         case AlarmRingPhase.speakingPresetMessage:
           return 'Vibrating reminder alert (Cycle #$spokenLoopCount · Silent)…';
         case AlarmRingPhase.twoSecondPause:
-          return '2-second pause before next vibration pulse…';
+          return '2-second silence pause before next alarm cycle…';
       }
     }
     if (outputMode == AlarmOutputMode.audibleAndVibration) {
@@ -48,10 +51,12 @@ extension AlarmRingPhaseLabels on AlarmRingPhase {
           return 'Ringing 2 non-verbal alarm sounds + vibration (1 of 2)…';
         case AlarmRingPhase.nonVerbalPair2:
           return 'Ringing 2 non-verbal alarm sounds + vibration (2 of 2)…';
+        case AlarmRingPhase.postChimePause:
+          return '2-second silence pause before spoken reminder…';
         case AlarmRingPhase.speakingPresetMessage:
           return 'Speaking reminder + vibration (Repetition #$spokenLoopCount)…';
         case AlarmRingPhase.twoSecondPause:
-          return '2-second pause before next spoken reminder…';
+          return '2-second silence pause before next alarm chimes…';
       }
     }
     switch (this) {
@@ -61,10 +66,12 @@ extension AlarmRingPhaseLabels on AlarmRingPhase {
         return 'Ringing 2 non-verbal alarm sounds (1 of 2)…';
       case AlarmRingPhase.nonVerbalPair2:
         return 'Ringing 2 non-verbal alarm sounds (2 of 2)…';
+      case AlarmRingPhase.postChimePause:
+        return '2-second silence pause before spoken reminder…';
       case AlarmRingPhase.speakingPresetMessage:
         return 'Speaking reminder aloud (Repetition #$spokenLoopCount)…';
       case AlarmRingPhase.twoSecondPause:
-        return '2-second pause before next spoken reminder…';
+        return '2-second silence pause before next alarm chimes…';
     }
   }
 }
@@ -292,30 +299,44 @@ class AlarmSequencerController extends ChangeNotifier {
         : null;
 
     try {
-      // 1. Lead-in cue — First time (1 of 2).
-      await _emitVibrationPulseIfEnabled();
-      if (!_isTokenActive(token)) return;
-      if (outputMode.playsAudio && twoSoundsPairWav != null) {
-        await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
-      } else {
-        await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
-      }
-      if (!_isTokenActive(token)) return;
-
-      // 2. Lead-in cue — Second time (2 of 2).
-      _phase = AlarmRingPhase.nonVerbalPair2;
-      notifyListeners();
-      await _emitVibrationPulseIfEnabled();
-      if (!_isTokenActive(token)) return;
-      if (outputMode.playsAudio && twoSoundsPairWav != null) {
-        await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
-      } else {
-        await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
-      }
-      if (!_isTokenActive(token)) return;
-
-      // 3. Loop: Spoken message (and/or vibration pulse) -> 2 seconds pause -> repeat.
+      // Repeating cycle until stopped manually or by maxAlertMinutes:
+      // 1) Ring 2 non-verbal alarm sounds twice (1 of 2, then 2 of 2)
+      // 2) 2-second silence pause
+      // 3) Speak saved preset message aloud
+      // 4) 2-second silence pause
+      // -> repeat cycle continuously.
       while (_isTokenActive(token)) {
+        // Step 1a: 2 non-verbal alarm sounds — First time (1 of 2).
+        _phase = AlarmRingPhase.nonVerbalPair1;
+        notifyListeners();
+        await _emitVibrationPulseIfEnabled();
+        if (!_isTokenActive(token)) return;
+        if (outputMode.playsAudio && twoSoundsPairWav != null) {
+          await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+        } else {
+          await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
+        }
+        if (!_isTokenActive(token)) return;
+
+        // Step 1b: 2 non-verbal alarm sounds — Second time (2 of 2).
+        _phase = AlarmRingPhase.nonVerbalPair2;
+        notifyListeners();
+        await _emitVibrationPulseIfEnabled();
+        if (!_isTokenActive(token)) return;
+        if (outputMode.playsAudio && twoSoundsPairWav != null) {
+          await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+        } else {
+          await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
+        }
+        if (!_isTokenActive(token)) return;
+
+        // Step 2: 2-second silence pause after ringing the 2 non-verbal sounds twice.
+        _phase = AlarmRingPhase.postChimePause;
+        notifyListeners();
+        await _awaitCancellableStep(interMessageSilence, token);
+        if (!_isTokenActive(token)) return;
+
+        // Step 3: Speak saved preset message aloud (and/or vibration pulse).
         _spokenLoopCount += 1;
         _phase = AlarmRingPhase.speakingPresetMessage;
         notifyListeners();
@@ -339,6 +360,7 @@ class AlarmSequencerController extends ChangeNotifier {
           return;
         }
 
+        // Step 4: 2-second silence pause before repeating the 2x2 non-verbal alarm sounds.
         _phase = AlarmRingPhase.twoSecondPause;
         notifyListeners();
         await _awaitCancellableStep(interMessageSilence, token);
