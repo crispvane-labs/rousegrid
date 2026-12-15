@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rousegrid/src/alarm/device_timezone_info.dart';
 import 'package:rousegrid/src/alarm/focus_dnd_status.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/interop/preset_markdown_codec.dart';
 import 'package:rousegrid/src/voice/language_detector.dart';
 import 'package:rousegrid/src/voice/preset_message_model.dart';
 import 'package:rousegrid/src/voice/voice_bridge.dart';
@@ -39,10 +40,20 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
     isActive: false,
     modeLabel: 'Do Not Disturb',
   );
+  String? simulatedMarkdownContent;
+  String simulatedMarkdownFolderLabel = MarkdownSyncStatus.defaultFolderLabel;
+  bool simulatedMarkdownIsCustomFolder = false;
+  String? simulatedPickedCloudFolderLabel;
+  String? simulatedPickedCloudExistingMarkdown;
+  int markdownWriteCalls = 0;
+  int markdownSyncNowCalls = 0;
+  int markdownChooseFolderCalls = 0;
+  int markdownResetFolderCalls = 0;
   Future<void> Function()? nativeAlarmTriggerHandler;
   void Function(double volumeLevel)? deviceVolumeChangedHandler;
   void Function(DeviceTimeZoneInfo info)? deviceTimeZoneChangedHandler;
   void Function(FocusDndStatus status)? focusOrDndChangedHandler;
+  void Function(MarkdownSyncStatus status)? markdownPresetSyncedHandler;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
@@ -235,6 +246,83 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   void emitSimulatedFocusOrDndChange(FocusDndStatus nextStatus) {
     simulatedFocusDndStatus = nextStatus;
     focusOrDndChangedHandler?.call(nextStatus);
+  }
+
+  MarkdownSyncStatus _currentFakeMarkdownStatus() => MarkdownSyncStatus(
+    activeFolderLabel: simulatedMarkdownFolderLabel,
+    fileName: PresetMarkdownCodec.canonicalFileName,
+    isCustomFolder: simulatedMarkdownIsCustomFolder,
+    isLiveSyncActive: true,
+    pollIntervalMs: 500,
+    lastPollMicros: 120,
+    markdownContent: simulatedMarkdownContent,
+  );
+
+  @override
+  Future<MarkdownSyncStatus> getMarkdownSyncStatus() async {
+    return _currentFakeMarkdownStatus();
+  }
+
+  @override
+  Future<MarkdownSyncStatus> writeMarkdownPresetMessages(
+    String markdown,
+  ) async {
+    markdownWriteCalls++;
+    simulatedMarkdownContent = markdown;
+    return _currentFakeMarkdownStatus();
+  }
+
+  @override
+  Future<MarkdownSyncStatus> syncMarkdownPresetNow({
+    String? seedMarkdown,
+  }) async {
+    markdownSyncNowCalls++;
+    if ((simulatedMarkdownContent == null ||
+            simulatedMarkdownContent!.trim().isEmpty) &&
+        seedMarkdown != null &&
+        seedMarkdown.trim().isNotEmpty) {
+      simulatedMarkdownContent = seedMarkdown;
+    }
+    return _currentFakeMarkdownStatus();
+  }
+
+  @override
+  Future<MarkdownSyncStatus?> chooseMarkdownSyncFolder({
+    String? seedMarkdown,
+  }) async {
+    markdownChooseFolderCalls++;
+    if (simulatedPickedCloudFolderLabel == null) return null;
+    simulatedMarkdownFolderLabel = simulatedPickedCloudFolderLabel!;
+    simulatedMarkdownIsCustomFolder = true;
+    if (simulatedPickedCloudExistingMarkdown != null) {
+      simulatedMarkdownContent = simulatedPickedCloudExistingMarkdown;
+    } else if (seedMarkdown != null && seedMarkdown.isNotEmpty) {
+      simulatedMarkdownContent = seedMarkdown;
+    }
+    return _currentFakeMarkdownStatus();
+  }
+
+  @override
+  Future<MarkdownSyncStatus> resetMarkdownSyncFolderToDefault({
+    required String markdown,
+  }) async {
+    markdownResetFolderCalls++;
+    simulatedMarkdownFolderLabel = MarkdownSyncStatus.defaultFolderLabel;
+    simulatedMarkdownIsCustomFolder = false;
+    simulatedMarkdownContent = markdown;
+    return _currentFakeMarkdownStatus();
+  }
+
+  @override
+  void setMarkdownPresetSyncedHandler(
+    void Function(MarkdownSyncStatus status)? handler,
+  ) {
+    markdownPresetSyncedHandler = handler;
+  }
+
+  void emitSimulatedExternalMarkdownEdit(String externalMarkdown) {
+    simulatedMarkdownContent = externalMarkdown;
+    markdownPresetSyncedHandler?.call(_currentFakeMarkdownStatus());
   }
 
   @override

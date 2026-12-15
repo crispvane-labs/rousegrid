@@ -8,6 +8,7 @@ import '../../alarm/alert_time_limit_model.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../alarm/device_timezone_info.dart';
 import '../../alarm/focus_dnd_status.dart';
+import '../../interop/preset_markdown_codec.dart';
 import '../../search/boolean_query_engine.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
@@ -37,6 +38,7 @@ class PresetMessageController extends ChangeNotifier {
     _bridge.setDeviceVolumeChangedHandler(_handleDeviceVolumeChanged);
     _bridge.setDeviceTimeZoneChangedHandler(_handleDeviceTimeZoneChanged);
     _bridge.setFocusOrDndChangedHandler(_handleFocusOrDndChanged);
+    _bridge.setMarkdownPresetSyncedHandler(_handleExternalMarkdownSynced);
   }
 
   static const String _savedMessageStorageKey = 'rousegrid.preset_message.v1';
@@ -94,6 +96,7 @@ class PresetMessageController extends ChangeNotifier {
   double _deviceVolumeLevel = 1.0;
   DeviceTimeZoneInfo _deviceTimeZoneInfo = DeviceTimeZoneInfo.fromSystemClock();
   FocusDndStatus _focusDndStatus = const FocusDndStatus(isActive: false);
+  MarkdownSyncStatus _markdownSyncStatus = const MarkdownSyncStatus();
   int _clockZoneSyncGeneration = 0;
   bool _isDisposed = false;
 
@@ -174,6 +177,7 @@ class PresetMessageController extends ChangeNotifier {
       (_deviceVolumeLevel.clamp(0.0, 1.0) * 100).round();
   DeviceTimeZoneInfo get deviceTimeZoneInfo => _deviceTimeZoneInfo;
   FocusDndStatus get focusDndStatus => _focusDndStatus;
+  MarkdownSyncStatus get markdownSyncStatus => _markdownSyncStatus;
   int get clockZoneSyncGeneration => _clockZoneSyncGeneration;
   String? validationErrorForEntry(String entryId) =>
       _entryValidationErrors[entryId];
@@ -290,6 +294,10 @@ class PresetMessageController extends ChangeNotifier {
         resyncArmedIfChanged: false,
       );
       await refreshFocusOrDndStatus(notify: false);
+      await _initializeMarkdownLiveSync(
+        allowExternalOverride: !_mutatedBeforeInit.contains('message'),
+      );
+      _detectedLanguage = LanguageDetector.detect(draftMessage);
       await _refreshTierIndicator(draftMessage, _detectedLanguage);
       if (_dailySchedule.isEnabled) {
         await _resyncArmedNativeScheduleIfEnabled();
@@ -445,6 +453,160 @@ class PresetMessageController extends ChangeNotifier {
       if (!_isDisposed) {
         notifyListeners();
       }
+    }
+  }
+
+  Future<void> _initializeMarkdownLiveSync({
+    required bool allowExternalOverride,
+  }) async {
+    try {
+      final seed = PresetMarkdownCodec.serializeMessages(_savedMessages);
+      final synced = await _bridge.syncMarkdownPresetNow(seedMarkdown: seed);
+      _markdownSyncStatus = synced;
+      if (allowExternalOverride && synced.markdownContent != null) {
+        final parsed = PresetMarkdownCodec.parseMessages(
+          synced.markdownContent!,
+        );
+        if (parsed.isNotEmpty &&
+            !normalizedMessageListsEqual(parsed, _savedMessages)) {
+          await _applySyncedMarkdownMessages(parsed, persistPrefs: true);
+        }
+      }
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+  }
+
+  Future<void> _applySyncedMarkdownMessages(
+    List<String> parsed, {
+    required bool persistPrefs,
+  }) async {
+    _savedMessages = List<String>.unmodifiable(parsed);
+    _draftEntries = <PresetMessageEntry>[
+      for (int i = 0; i < parsed.length; i++)
+        PresetMessageEntry(
+          id: i == 0 ? 'msg_0' : 'msg_${++_entryIdCounter}',
+          text: parsed[i],
+        ),
+    ];
+    _activeEntryIndex = _activeEntryIndex.clamp(0, _draftEntries.length - 1);
+    _entryValidationErrors.clear();
+    _detectedLanguage = LanguageDetector.detect(draftMessage);
+    if (persistPrefs) {
+      try {
+        await _bridge.saveString(_savedMessageStorageKey, savedMessage);
+        await _bridge.saveString(
+          _savedMessagesListStorageKey,
+          PresetMessageModel.encodeMessagesJson(parsed),
+        );
+      } catch (_) {}
+    }
+    await _refreshTierIndicator(draftMessage, _detectedLanguage);
+    if (_dailySchedule.isEnabled) {
+      await _resyncArmedNativeScheduleIfEnabled();
+    }
+  }
+
+  void _handleExternalMarkdownSynced(MarkdownSyncStatus nextStatus) {
+    _markdownSyncStatus = nextStatus;
+    final content = nextStatus.markdownContent;
+    if (content != null && content.trim().isNotEmpty) {
+      final parsed = PresetMarkdownCodec.parseMessages(content);
+      if (parsed.isNotEmpty &&
+          !normalizedMessageListsEqual(parsed, _savedMessages)) {
+        unawaited(
+          _applySyncedMarkdownMessages(parsed, persistPrefs: true).then((_) {
+            _statusIsWarning = false;
+            _statusBanner =
+                'Live-synced ${parsed.length} preset '
+                '${parsed.length == 1 ? 'message' : 'messages'} from '
+                '${PresetMarkdownCodec.canonicalFileName}.';
+            if (!_isDisposed) notifyListeners();
+          }),
+        );
+        return;
+      }
+    }
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Opens the OS folder picker (`ACTION_OPEN_DOCUMENT_TREE` on Android for
+  /// Google Drive / OneDrive / Dropbox / local folders, `UIDocumentPicker` on
+  /// iOS/iPadOS, `NSOpenPanel` on macOS) for `'Markdown Notes Folder & Live Sync'`.
+  Future<void> chooseMarkdownSyncFolder() async {
+    try {
+      final seed = PresetMarkdownCodec.serializeMessages(_savedMessages);
+      final picked = await _bridge.chooseMarkdownSyncFolder(seedMarkdown: seed);
+      if (picked == null) return;
+      _markdownSyncStatus = picked;
+      final content = picked.markdownContent;
+      if (content != null) {
+        final parsed = PresetMarkdownCodec.parseMessages(content);
+        if (parsed.isNotEmpty &&
+            !normalizedMessageListsEqual(parsed, _savedMessages)) {
+          await _applySyncedMarkdownMessages(parsed, persistPrefs: true);
+        }
+      }
+      _statusIsWarning = false;
+      _statusBanner =
+          'Markdown live sync folder set to ${_markdownSyncStatus.activeFolderLabel} '
+          '(${PresetMarkdownCodec.canonicalFileName} · '
+          '${_markdownSyncStatus.pollIntervalMs} ms polling).';
+      if (!_isDisposed) notifyListeners();
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+  }
+
+  /// Resets `'Markdown Notes Folder & Live Sync'` back to the default device
+  /// `Documents` folder (`Documents/Rousegrid_Alarm_Preset_Spoken_Reminder_Message.md`).
+  Future<void> resetMarkdownSyncFolderToDefault() async {
+    try {
+      final md = PresetMarkdownCodec.serializeMessages(_savedMessages);
+      _markdownSyncStatus = await _bridge.resetMarkdownSyncFolderToDefault(
+        markdown: md,
+      );
+      _statusIsWarning = false;
+      _statusBanner =
+          'Reset Markdown live sync to default device Documents folder '
+          '(${PresetMarkdownCodec.canonicalFileName}).';
+      if (!_isDisposed) notifyListeners();
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+  }
+
+  /// Runs an immediate bidirectional Markdown check & sync with the active
+  /// `Documents` or Cloud Drive folder.
+  Future<void> syncMarkdownPresetNow() async {
+    try {
+      final seed = PresetMarkdownCodec.serializeMessages(_savedMessages);
+      final status = await _bridge.syncMarkdownPresetNow(seedMarkdown: seed);
+      _markdownSyncStatus = status;
+      final content = status.markdownContent;
+      if (content != null) {
+        final parsed = PresetMarkdownCodec.parseMessages(content);
+        if (parsed.isNotEmpty &&
+            !normalizedMessageListsEqual(parsed, _savedMessages)) {
+          await _applySyncedMarkdownMessages(parsed, persistPrefs: true);
+          _statusIsWarning = false;
+          _statusBanner =
+              'Synced ${parsed.length} updated preset '
+              '${parsed.length == 1 ? 'message' : 'messages'} from '
+              '${PresetMarkdownCodec.canonicalFileName}.';
+          if (!_isDisposed) notifyListeners();
+          return;
+        }
+      }
+      _statusIsWarning = false;
+      _statusBanner =
+          'Markdown file ${PresetMarkdownCodec.canonicalFileName} is up to date '
+          'in ${_markdownSyncStatus.activeFolderLabel}.';
+      if (!_isDisposed) notifyListeners();
+    } catch (_) {
+      // Non-fatal in headless test environments.
     }
   }
 
@@ -1001,6 +1163,13 @@ class PresetMessageController extends ChangeNotifier {
         _savedMessagesListStorageKey,
         PresetMessageModel.encodeMessagesJson(normalizedList),
       );
+      try {
+        _markdownSyncStatus = await _bridge.writeMarkdownPresetMessages(
+          PresetMarkdownCodec.serializeMessages(normalizedList),
+        );
+      } catch (_) {
+        // Non-fatal in headless test environments.
+      }
       await _resyncArmedNativeScheduleIfEnabled();
 
       bool hadOfflineNeuralFallback = false;
@@ -1301,6 +1470,7 @@ class PresetMessageController extends ChangeNotifier {
     _bridge.setDeviceVolumeChangedHandler(null);
     _bridge.setDeviceTimeZoneChangedHandler(null);
     _bridge.setFocusOrDndChangedHandler(null);
+    _bridge.setMarkdownPresetSyncedHandler(null);
     _apiKeySaveDebounce?.cancel();
     _apiKeySaveDebounce = null;
     super.dispose();

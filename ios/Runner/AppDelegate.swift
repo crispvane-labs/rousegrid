@@ -1,9 +1,11 @@
 import AudioToolbox
 import AVFoundation
+import CryptoKit
 import Flutter
 import Intents
 import Security
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 @main
@@ -29,17 +31,27 @@ import UserNotifications
   }
 }
 
-final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate, UNUserNotificationCenterDelegate {
+final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate, UNUserNotificationCenterDelegate, UIDocumentPickerDelegate {
   private var audioPlayer: AVAudioPlayer?
   private weak var activeUtterance: AVSpeechUtterance?
   private let speechSynthesizer = AVSpeechSynthesizer()
   private var pendingPlaybackCompletion: FlutterResult?
+  private var pendingFolderPickResult: FlutterResult?
+  private var pendingFolderPickSeedMarkdown: String = ""
   private weak var methodChannel: FlutterMethodChannel?
   private var pendingNativeAlarmLaunch: Bool = false
   private var volumeObservation: NSKeyValueObservation?
+  private var markdownPollTimer: DispatchSourceTimer?
+  private let markdownQueue = DispatchQueue(label: "com.crispvanelabs.rousegrid.md_sync", qos: .utility)
+  private var lastMarkdownDigest: String = ""
+  private var lastMarkdownPollMicros: Int = 0
+  private var lastMarkdownSyncedMs: Int?
   private var fallbackSecrets: [String: String] = [:]
   private static let keychainService = "com.crispvanelabs.rousegrid"
   private static let alarmLoopSoundFilename = "rousegrid_alarm_loop.wav"
+  private static let markdownCanonicalFilename = "Rousegrid_Alarm_Preset_Spoken_Reminder_Message.md"
+  private static let markdownBookmarkKey = "rousegrid.markdown_folder_bookmark.v1"
+  private static let markdownFolderLabelKey = "rousegrid.markdown_folder_label.v1"
   private static let maxWavBytes = 10 * 1024 * 1024
   private static let cacheFilenamePattern = "^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$"
 
@@ -74,6 +86,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   }
 
   deinit {
+    markdownPollTimer?.cancel()
     volumeObservation?.invalidate()
     NotificationCenter.default.removeObserver(self)
   }
@@ -138,6 +151,7 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
         self?.methodChannel?.invokeMethod("onDeviceVolumeChanged", arguments: level)
       }
     }
+    startMarkdownLivePolling()
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handle(call: call, result: result)
     }
@@ -343,6 +357,57 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     case "getFocusOrDndStatus":
       result(currentFocusOrDndStatusMap())
 
+    case "getMarkdownSyncStatus":
+      result(buildMarkdownStatusMap(markdownContent: nil))
+
+    case "writeMarkdownPresetMessages":
+      guard let markdown = args["markdown"] as? String, !markdown.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing markdown", details: nil))
+        return
+      }
+      markdownQueue.async { [weak self] in
+        guard let self = self else { return }
+        let status = self.writeMarkdownLocked(markdown)
+        DispatchQueue.main.async { result(status) }
+      }
+
+    case "syncMarkdownPresetNow":
+      let seed = args["seedMarkdown"] as? String
+      markdownQueue.async { [weak self] in
+        guard let self = self else { return }
+        let status = self.syncMarkdownNowLocked(seed: seed)
+        DispatchQueue.main.async { result(status) }
+      }
+
+    case "chooseMarkdownSyncFolder":
+      if #available(iOS 14.0, *) {
+        guard let rootVc = UIApplication.shared.connectedScenes
+          .compactMap({ $0 as? UIWindowScene })
+          .flatMap({ $0.windows })
+          .first(where: { $0.isKeyWindow })?.rootViewController else {
+          result(nil)
+          return
+        }
+        pendingFolderPickResult = result
+        pendingFolderPickSeedMarkdown = (args["seedMarkdown"] as? String) ?? ""
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        rootVc.present(picker, animated: true)
+      } else {
+        result(nil)
+      }
+
+    case "resetMarkdownSyncFolderToDefault":
+      let markdown = (args["markdown"] as? String) ?? ""
+      UserDefaults.standard.removeObject(forKey: Self.markdownBookmarkKey)
+      UserDefaults.standard.removeObject(forKey: Self.markdownFolderLabelKey)
+      markdownQueue.async { [weak self] in
+        guard let self = self else { return }
+        let status = self.writeMarkdownLocked(markdown)
+        DispatchQueue.main.async { result(status) }
+      }
+
     case "consumePendingAlarmTrigger":
       if (currentFocusOrDndStatusMap()["isActive"] as? Bool) == true {
         pendingNativeAlarmLaunch = false
@@ -384,6 +449,142 @@ final class RousegridIosVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
     activeUtterance = nil
     deactivateSpeakerSessionIfIdle()
     completePendingPlayback()
+  }
+
+  private func sha256Hex(_ text: String) -> String {
+    let digest = SHA256.hash(data: Data(text.utf8))
+    return digest.map { String(format: "%02x", $0) }.joined()
+  }
+
+  private func resolveActiveMarkdownFolderUrl() -> (url: URL, isCustom: Bool, stopAccess: Bool) {
+    if let data = UserDefaults.standard.data(forKey: Self.markdownBookmarkKey) {
+      var stale = false
+      if let folderUrl = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
+        let accessed = folderUrl.startAccessingSecurityScopedResource()
+        return (folderUrl, true, accessed)
+      }
+    }
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+    try? FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+    return (docs, false, false)
+  }
+
+  private func buildMarkdownStatusMap(markdownContent: String?) -> [String: Any?] {
+    let isCustom = UserDefaults.standard.data(forKey: Self.markdownBookmarkKey) != nil
+    let label = isCustom
+      ? (UserDefaults.standard.string(forKey: Self.markdownFolderLabelKey) ?? "Cloud / Custom Folder")
+      : "Documents (Default Device Documents Folder)"
+    return [
+      "activeFolderLabel": label,
+      "fileName": Self.markdownCanonicalFilename,
+      "isCustomFolder": isCustom,
+      "isLiveSyncActive": markdownPollTimer != nil,
+      "pollIntervalMs": 500,
+      "lastPollMicros": lastMarkdownPollMicros,
+      "lastSyncedEpochMs": lastMarkdownSyncedMs,
+      "markdownContent": markdownContent,
+    ]
+  }
+
+  private func writeMarkdownLocked(_ markdown: String) -> [String: Any?] {
+    let resolved = resolveActiveMarkdownFolderUrl()
+    defer {
+      if resolved.stopAccess {
+        resolved.url.stopAccessingSecurityScopedResource()
+      }
+    }
+    let fileUrl = resolved.url.appendingPathComponent(Self.markdownCanonicalFilename)
+    try? Data(markdown.utf8).write(to: fileUrl, options: [.atomic])
+    lastMarkdownDigest = sha256Hex(markdown)
+    lastMarkdownSyncedMs = Int(Date().timeIntervalSince1970 * 1000)
+    return buildMarkdownStatusMap(markdownContent: markdown)
+  }
+
+  private func syncMarkdownNowLocked(seed: String?) -> [String: Any?] {
+    let startNs = DispatchTime.now().uptimeNanoseconds
+    let resolved = resolveActiveMarkdownFolderUrl()
+    defer {
+      if resolved.stopAccess {
+        resolved.url.stopAccessingSecurityScopedResource()
+      }
+    }
+    let fileUrl = resolved.url.appendingPathComponent(Self.markdownCanonicalFilename)
+    let text = try? String(contentsOf: fileUrl, encoding: .utf8)
+    lastMarkdownPollMicros = Int((DispatchTime.now().uptimeNanoseconds - startNs) / 1_000)
+    if let content = text, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      lastMarkdownDigest = sha256Hex(content)
+      lastMarkdownSyncedMs = Int(Date().timeIntervalSince1970 * 1000)
+      return buildMarkdownStatusMap(markdownContent: content)
+    }
+    if let fallback = seed, !fallback.isEmpty {
+      return writeMarkdownLocked(fallback)
+    }
+    return buildMarkdownStatusMap(markdownContent: nil)
+  }
+
+  private func startMarkdownLivePolling() {
+    guard markdownPollTimer == nil else { return }
+    let timer = DispatchSource.makeTimerSource(queue: markdownQueue)
+    timer.schedule(deadline: .now() + .milliseconds(500), repeating: .milliseconds(500))
+    timer.setEventHandler { [weak self] in
+      guard let self = self else { return }
+      let startNs = DispatchTime.now().uptimeNanoseconds
+      let resolved = self.resolveActiveMarkdownFolderUrl()
+      defer {
+        if resolved.stopAccess {
+          resolved.url.stopAccessingSecurityScopedResource()
+        }
+      }
+      let fileUrl = resolved.url.appendingPathComponent(Self.markdownCanonicalFilename)
+      guard let text = try? String(contentsOf: fileUrl, encoding: .utf8),
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        self.lastMarkdownPollMicros = Int((DispatchTime.now().uptimeNanoseconds - startNs) / 1_000)
+        return
+      }
+      self.lastMarkdownPollMicros = Int((DispatchTime.now().uptimeNanoseconds - startNs) / 1_000)
+      let digest = self.sha256Hex(text)
+      if digest != self.lastMarkdownDigest {
+        self.lastMarkdownDigest = digest
+        self.lastMarkdownSyncedMs = Int(Date().timeIntervalSince1970 * 1000)
+        let payload = self.buildMarkdownStatusMap(markdownContent: text)
+        DispatchQueue.main.async {
+          self.methodChannel?.invokeMethod("onMarkdownPresetSynced", arguments: payload)
+        }
+      }
+    }
+    markdownPollTimer = timer
+    timer.resume()
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    let callback = pendingFolderPickResult
+    let seed = pendingFolderPickSeedMarkdown
+    pendingFolderPickResult = nil
+    pendingFolderPickSeedMarkdown = ""
+    guard let folderUrl = urls.first else {
+      callback?(nil)
+      return
+    }
+    let accessed = folderUrl.startAccessingSecurityScopedResource()
+    if let bookmark = try? folderUrl.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+      UserDefaults.standard.set(bookmark, forKey: Self.markdownBookmarkKey)
+      UserDefaults.standard.set("Cloud / Custom Folder: \(folderUrl.lastPathComponent)", forKey: Self.markdownFolderLabelKey)
+    }
+    if accessed {
+      folderUrl.stopAccessingSecurityScopedResource()
+    }
+    markdownQueue.async { [weak self] in
+      guard let self = self else { return }
+      let status = self.syncMarkdownNowLocked(seed: seed)
+      DispatchQueue.main.async { callback?(status) }
+    }
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    let callback = pendingFolderPickResult
+    pendingFolderPickResult = nil
+    pendingFolderPickSeedMarkdown = ""
+    callback?(nil)
   }
 
   private func completePendingPlayback() {

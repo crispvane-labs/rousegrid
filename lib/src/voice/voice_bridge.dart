@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../alarm/device_timezone_info.dart';
 import '../alarm/focus_dnd_status.dart';
+import '../interop/preset_markdown_codec.dart';
 import 'language_detector.dart';
 import 'preset_message_model.dart';
 
@@ -88,6 +89,23 @@ abstract class VoicePlatformBridge {
   void setFocusOrDndChangedHandler(
     void Function(FocusDndStatus status)? handler,
   ) {}
+  Future<MarkdownSyncStatus> getMarkdownSyncStatus() async =>
+      const MarkdownSyncStatus();
+  Future<MarkdownSyncStatus> writeMarkdownPresetMessages(
+    String markdown,
+  ) async => MarkdownSyncStatus(markdownContent: markdown);
+  Future<MarkdownSyncStatus> syncMarkdownPresetNow({
+    String? seedMarkdown,
+  }) async => MarkdownSyncStatus(markdownContent: seedMarkdown);
+  Future<MarkdownSyncStatus?> chooseMarkdownSyncFolder({
+    String? seedMarkdown,
+  }) async => null;
+  Future<MarkdownSyncStatus> resetMarkdownSyncFolderToDefault({
+    required String markdown,
+  }) async => MarkdownSyncStatus(markdownContent: markdown);
+  void setMarkdownPresetSyncedHandler(
+    void Function(MarkdownSyncStatus status)? handler,
+  ) {}
   Future<bool> consumePendingAlarmTrigger() async => false;
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
@@ -105,6 +123,7 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   void Function(double volumeLevel)? _deviceVolumeChangedHandler;
   void Function(DeviceTimeZoneInfo info)? _deviceTimeZoneChangedHandler;
   void Function(FocusDndStatus status)? _focusOrDndChangedHandler;
+  void Function(MarkdownSyncStatus status)? _markdownPresetSyncedHandler;
 
   @override
   Future<String?> loadString(String key) async {
@@ -309,6 +328,87 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   }
 
   @override
+  Future<MarkdownSyncStatus> getMarkdownSyncStatus() async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'getMarkdownSyncStatus',
+      );
+      return MarkdownSyncStatus.fromNativeMap(map);
+    } catch (_) {
+      return const MarkdownSyncStatus();
+    }
+  }
+
+  @override
+  Future<MarkdownSyncStatus> writeMarkdownPresetMessages(
+    String markdown,
+  ) async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'writeMarkdownPresetMessages',
+        {'markdown': markdown},
+      );
+      return MarkdownSyncStatus.fromNativeMap(map);
+    } catch (_) {
+      return MarkdownSyncStatus(markdownContent: markdown);
+    }
+  }
+
+  @override
+  Future<MarkdownSyncStatus> syncMarkdownPresetNow({
+    String? seedMarkdown,
+  }) async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'syncMarkdownPresetNow',
+        {'seedMarkdown': ?seedMarkdown},
+      );
+      return MarkdownSyncStatus.fromNativeMap(map);
+    } catch (_) {
+      return const MarkdownSyncStatus();
+    }
+  }
+
+  @override
+  Future<MarkdownSyncStatus?> chooseMarkdownSyncFolder({
+    String? seedMarkdown,
+  }) async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'chooseMarkdownSyncFolder',
+        {'seedMarkdown': ?seedMarkdown},
+      );
+      if (map == null) return null;
+      return MarkdownSyncStatus.fromNativeMap(map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<MarkdownSyncStatus> resetMarkdownSyncFolderToDefault({
+    required String markdown,
+  }) async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'resetMarkdownSyncFolderToDefault',
+        {'markdown': markdown},
+      );
+      return MarkdownSyncStatus.fromNativeMap(map);
+    } catch (_) {
+      return MarkdownSyncStatus(markdownContent: markdown);
+    }
+  }
+
+  @override
+  void setMarkdownPresetSyncedHandler(
+    void Function(MarkdownSyncStatus status)? handler,
+  ) {
+    _markdownPresetSyncedHandler = handler;
+    _refreshMethodCallHandler();
+  }
+
+  @override
   Future<bool> consumePendingAlarmTrigger() async {
     final triggered = await _channel.invokeMethod<bool>(
       'consumePendingAlarmTrigger',
@@ -326,7 +426,8 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
     if (_nativeAlarmTriggerHandler == null &&
         _deviceVolumeChangedHandler == null &&
         _deviceTimeZoneChangedHandler == null &&
-        _focusOrDndChangedHandler == null) {
+        _focusOrDndChangedHandler == null &&
+        _markdownPresetSyncedHandler == null) {
       _channel.setMethodCallHandler(null);
       return;
     }
@@ -358,6 +459,14 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
             ? raw.map((k, v) => MapEntry(k.toString(), v))
             : (raw is bool ? <String, dynamic>{'isActive': raw} : null);
         _focusOrDndChangedHandler?.call(FocusDndStatus.fromNativeMap(map));
+      } else if (call.method == 'onMarkdownPresetSynced') {
+        final raw = call.arguments;
+        final map = raw is Map
+            ? raw.map((k, v) => MapEntry(k.toString(), v))
+            : null;
+        _markdownPresetSyncedHandler?.call(
+          MarkdownSyncStatus.fromNativeMap(map),
+        );
       }
       return null;
     });

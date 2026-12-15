@@ -1,6 +1,7 @@
 package com.crispvanelabs.rousegrid
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -40,6 +41,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -58,8 +60,18 @@ class MainActivity : FlutterActivity() {
     private var voiceMethodChannel: MethodChannel? = null
     private var pendingUtterance: Triple<String, String, Boolean>? = null
     private var pendingPlaybackResult: MethodChannel.Result? = null
+    private var pendingFolderPickResult: MethodChannel.Result? = null
+    private var pendingFolderPickSeedMarkdown: String = ""
     private var volumeReceiverRegistered: Boolean = false
     private var clockReceiverRegistered: Boolean = false
+    private val markdownCallExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "rousegrid-md-call").apply { isDaemon = true }
+    }
+    private val markdownSyncManager: RousegridMarkdownSyncManager by lazy {
+        RousegridMarkdownSyncManager(applicationContext) { syncedPayload ->
+            voiceMethodChannel?.invokeMethod("onMarkdownPresetSynced", syncedPayload)
+        }
+    }
 
     private val playbackAudioAttributes: AudioAttributes by lazy {
         AudioAttributes.Builder()
@@ -111,6 +123,7 @@ class MainActivity : FlutterActivity() {
     override fun onStart() {
         super.onStart()
         registerVolumeChangeReceiverIfNeeded()
+        markdownSyncManager.startLivePolling()
         pushCurrentDeviceVolumeToFlutter()
         pushCurrentDeviceTimeZoneToFlutter()
         pushCurrentFocusOrDndToFlutter()
@@ -118,6 +131,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        markdownSyncManager.startLivePolling()
         pushCurrentDeviceVolumeToFlutter()
         pushCurrentDeviceTimeZoneToFlutter()
         pushCurrentFocusOrDndToFlutter()
@@ -125,6 +139,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         unregisterVolumeChangeReceiverIfNeeded()
+        markdownSyncManager.stopLivePolling()
         super.onStop()
     }
 
@@ -680,6 +695,62 @@ class MainActivity : FlutterActivity() {
                 result.success(RousegridAlarmScheduler.readFocusOrDoNotDisturbMap(applicationContext))
             }
 
+            "getMarkdownSyncStatus" -> {
+                result.success(markdownSyncManager.currentStatusMap())
+            }
+
+            "writeMarkdownPresetMessages" -> {
+                val markdown = call.argument<String>("markdown") ?: ""
+                if (markdown.isBlank()) {
+                    result.error("INVALID_ARGS", "Missing markdown content", null)
+                    return
+                }
+                markdownCallExecutor.execute {
+                    val status = markdownSyncManager.writeMarkdown(markdown)
+                    mainHandler.post { result.success(status) }
+                }
+            }
+
+            "syncMarkdownPresetNow" -> {
+                val seed = call.argument<String>("seedMarkdown")
+                markdownCallExecutor.execute {
+                    val status = markdownSyncManager.syncNow(seed)
+                    mainHandler.post { result.success(status) }
+                }
+            }
+
+            "chooseMarkdownSyncFolder" -> {
+                if (pendingFolderPickResult != null) {
+                    result.error("BUSY", "Folder picker already open", null)
+                    return
+                }
+                pendingFolderPickResult = result
+                pendingFolderPickSeedMarkdown = call.argument<String>("seedMarkdown") ?: ""
+                try {
+                    val pickerIntent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+                        )
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(pickerIntent, REQ_OPEN_MARKDOWN_FOLDER_TREE)
+                } catch (e: Exception) {
+                    pendingFolderPickResult = null
+                    result.error("PICKER_ERROR", e.message, null)
+                }
+            }
+
+            "resetMarkdownSyncFolderToDefault" -> {
+                val markdown = call.argument<String>("markdown") ?: ""
+                markdownCallExecutor.execute {
+                    val status = markdownSyncManager.resetToDefaultDocumentsFolder(markdown)
+                    mainHandler.post { result.success(status) }
+                }
+            }
+
             "consumePendingAlarmTrigger" -> {
                 if (RousegridAlarmScheduler.isFocusOrDoNotDisturbActive(applicationContext)) {
                     pendingNativeAlarmLaunch = false
@@ -856,6 +927,27 @@ class MainActivity : FlutterActivity() {
         completePendingPlayback()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_OPEN_MARKDOWN_FOLDER_TREE) {
+            val callback = pendingFolderPickResult
+            val seed = pendingFolderPickSeedMarkdown
+            pendingFolderPickResult = null
+            pendingFolderPickSeedMarkdown = ""
+            if (callback == null) return
+            val treeUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (treeUri == null) {
+                callback.success(null)
+                return
+            }
+            markdownCallExecutor.execute {
+                val status = markdownSyncManager.onSafFolderPicked(treeUri, seed)
+                mainHandler.post { callback.success(status) }
+            }
+        }
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -911,6 +1003,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         unregisterVolumeChangeReceiverIfNeeded()
         unregisterClockAndTimezoneReceiverIfNeeded()
+        markdownSyncManager.shutdown()
+        markdownCallExecutor.shutdownNow()
         stopAllOutput()
         tts?.shutdown()
         tts = null
@@ -925,6 +1019,7 @@ class MainActivity : FlutterActivity() {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "rousegrid_secret_aes_v1"
         private const val REQ_POST_NOTIFICATIONS = 8809
+        private const val REQ_OPEN_MARKDOWN_FOLDER_TREE = 8810
         private const val MAX_WAV_BYTES = 10 * 1024 * 1024
         private val CACHE_FILENAME_REGEX = Regex("^kore_[A-Za-z0-9_-]+_[0-9a-f]{16}\\.wav$")
     }
