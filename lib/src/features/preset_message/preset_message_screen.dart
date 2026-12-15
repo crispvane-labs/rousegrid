@@ -246,6 +246,62 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     }
   }
 
+  Future<void> _showRegionTimeZoneDstSyncDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (context, _) {
+            final dialogTheme = Theme.of(context);
+            final dialogScheme = dialogTheme.colorScheme;
+            final tzInfo = widget.controller.deviceTimeZoneInfo;
+            return AlertDialog(
+              key: const Key('region_timezone_dst_sync_dialog'),
+              title: const Text('Region, Time Zone & Daylight Saving Sync'),
+              content: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: dialogScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: dialogScheme.outline, width: 1.0),
+                ),
+                child: Text(
+                  tzInfo.diemleafSyncSummary,
+                  key: const Key('region_timezone_dst_sync_summary_text'),
+                  style: dialogTheme.textTheme.bodyMedium?.copyWith(
+                    color: dialogScheme.onSurface,
+                  ),
+                ),
+              ),
+              actions: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton.icon(
+                    key: const Key('sync_timezone_dst_now_button'),
+                    onPressed: () {
+                      widget.controller.syncRegionTimeZoneAndDstNow();
+                    },
+                    icon: const Icon(Icons.sync, size: 18),
+                    label: const Text('Sync Now'),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: FilledButton(
+                    key: const Key('close_timezone_dst_dialog_button'),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   IconData _themeIcon(String mode) {
     switch (mode) {
       case 'light':
@@ -667,6 +723,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
             onSelected: (value) {
               if (value == 'switch_light_dark') {
                 ctrl.setThemeModeName(_nextThemeMode(ctrl.themeModeName));
+              } else if (value == 'timezone_dst_sync') {
+                _showRegionTimeZoneDstSyncDialog();
               } else if (value == 'clear_local_data') {
                 _confirmAndClearLocalData();
               }
@@ -682,6 +740,22 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                     Expanded(
                       child: Text(
                         'Switch Light/Dark modes (${ctrl.themeModeName})',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem<String>(
+                key: Key('timezone_dst_sync_menu_item'),
+                value: 'timezone_dst_sync',
+                child: Row(
+                  children: [
+                    Icon(Icons.public, size: 18),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Region, Time Zone & Daylight Saving Sync',
                       ),
                     ),
                   ],
@@ -834,48 +908,54 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 ),
                               );
                               final timezoneBadge = Semantics(
+                                button: true,
                                 label:
                                     'Active alarm time zone: '
-                                    '${ctrl.deviceTimeZoneInfo.compactBadgeLabel}',
-                                child: Container(
-                                  key: const Key('scheduled_timezone_badge'),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.surface,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: colorScheme.outline,
-                                      width: 1.0,
+                                    '${ctrl.deviceTimeZoneInfo.compactBadgeLabel}. '
+                                    'Tap for Region, Time Zone & Daylight Saving Sync.',
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: _showRegionTimeZoneDstSyncDialog,
+                                  child: Container(
+                                    key: const Key('scheduled_timezone_badge'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
                                     ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.public,
-                                        size: 14,
-                                        color: colorScheme.onSurface,
+                                    decoration: BoxDecoration(
+                                      color: colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: colorScheme.outline,
+                                        width: 1.0,
                                       ),
-                                      const SizedBox(width: 5),
-                                      Flexible(
-                                        child: Text(
-                                          ctrl
-                                              .deviceTimeZoneInfo
-                                              .compactBadgeLabel,
-                                          key: const Key(
-                                            'scheduled_timezone_display_text',
-                                          ),
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
-                                                color: colorScheme.onSurface,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.public,
+                                          size: 14,
+                                          color: colorScheme.onSurface,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            ctrl
+                                                .deviceTimeZoneInfo
+                                                .compactBadgeLabel,
+                                            key: const Key(
+                                              'scheduled_timezone_display_text',
+                                            ),
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: colorScheme.onSurface,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );
@@ -912,6 +992,15 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               fontWeight: ctrl.dailySchedule.isEnabled
                                   ? FontWeight.w700
                                   : FontWeight.w400,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Region, Time Zone & Daylight Saving Sync: '
+                            '${ctrl.deviceTimeZoneInfo.dstStatusLabel}',
+                            key: const Key('timezone_dst_sync_status_text'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                           if (ctrl.osSchedulePermissionDenied) ...[

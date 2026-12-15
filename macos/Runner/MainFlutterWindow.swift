@@ -48,6 +48,44 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
   override init() {
     super.init()
     speechSynthesizer.delegate = self
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleSystemClockOrTimeZoneChange(_:)),
+      name: NSNotification.Name.NSSystemTimeZoneDidChange,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleSystemClockOrTimeZoneChange(_:)),
+      name: NSNotification.Name.NSSystemClockDidChange,
+      object: nil
+    )
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  @objc private func handleSystemClockOrTimeZoneChange(_ notification: Notification) {
+    NSTimeZone.resetSystemTimeZone()
+    let snapshot = currentTimeZoneInfoMap()
+    DispatchQueue.main.async { [weak self] in
+      self?.methodChannel?.invokeMethod("onDeviceTimeZoneChanged", arguments: snapshot)
+    }
+  }
+
+  private func currentTimeZoneInfoMap() -> [String: Any] {
+    let tz = TimeZone.autoupdatingCurrent
+    let now = Date()
+    let isDst = tz.isDaylightSavingTime(for: now)
+    let observesDst = isDst || tz.nextDaylightSavingTimeTransition(after: now) != nil
+    return [
+      "zoneId": tz.identifier,
+      "abbreviation": tz.abbreviation(for: now) ?? "",
+      "utcOffsetMinutes": tz.secondsFromGMT(for: now) / 60,
+      "isDaylightSaving": isDst,
+      "observesDaylightSaving": observesDst,
+    ]
   }
 
   func attach(to channel: FlutterMethodChannel) {
@@ -246,14 +284,7 @@ final class RousegridMacVoiceBridge: NSObject, AVAudioPlayerDelegate, AVSpeechSy
       result(1.0)
 
     case "getDeviceTimeZoneInfo":
-      let tz = TimeZone.autoupdatingCurrent
-      let now = Date()
-      result([
-        "zoneId": tz.identifier,
-        "abbreviation": tz.abbreviation(for: now) ?? "",
-        "utcOffsetMinutes": tz.secondsFromGMT(for: now) / 60,
-        "isDaylightSaving": tz.isDaylightSavingTime(for: now),
-      ])
+      result(currentTimeZoneInfoMap())
 
     case "consumePendingAlarmTrigger":
       let wasPending = pendingNativeAlarmLaunch

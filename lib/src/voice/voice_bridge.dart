@@ -78,6 +78,9 @@ abstract class VoicePlatformBridge {
   ) {}
   Future<DeviceTimeZoneInfo> getDeviceTimeZoneInfo() async =>
       DeviceTimeZoneInfo.fromSystemClock();
+  void setDeviceTimeZoneChangedHandler(
+    void Function(DeviceTimeZoneInfo info)? handler,
+  ) {}
   Future<bool> consumePendingAlarmTrigger() async => false;
   void setNativeAlarmTriggerHandler(Future<void> Function()? handler) {}
 }
@@ -93,6 +96,7 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   final MethodChannel _channel;
   Future<void> Function()? _nativeAlarmTriggerHandler;
   void Function(double volumeLevel)? _deviceVolumeChangedHandler;
+  void Function(DeviceTimeZoneInfo info)? _deviceTimeZoneChangedHandler;
 
   @override
   Future<String?> loadString(String key) async {
@@ -264,6 +268,14 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   }
 
   @override
+  void setDeviceTimeZoneChangedHandler(
+    void Function(DeviceTimeZoneInfo info)? handler,
+  ) {
+    _deviceTimeZoneChangedHandler = handler;
+    _refreshMethodCallHandler();
+  }
+
+  @override
   Future<bool> consumePendingAlarmTrigger() async {
     final triggered = await _channel.invokeMethod<bool>(
       'consumePendingAlarmTrigger',
@@ -279,7 +291,8 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
 
   void _refreshMethodCallHandler() {
     if (_nativeAlarmTriggerHandler == null &&
-        _deviceVolumeChangedHandler == null) {
+        _deviceVolumeChangedHandler == null &&
+        _deviceTimeZoneChangedHandler == null) {
       _channel.setMethodCallHandler(null);
       return;
     }
@@ -297,6 +310,14 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
         if (parsed != null) {
           _deviceVolumeChangedHandler?.call(parsed.clamp(0.0, 1.0));
         }
+      } else if (call.method == 'onDeviceTimeZoneChanged') {
+        final raw = call.arguments;
+        final map = raw is Map
+            ? raw.map((k, v) => MapEntry(k.toString(), v))
+            : null;
+        _deviceTimeZoneChangedHandler?.call(
+          DeviceTimeZoneInfo.fromNativeMap(map),
+        );
       }
       return null;
     });

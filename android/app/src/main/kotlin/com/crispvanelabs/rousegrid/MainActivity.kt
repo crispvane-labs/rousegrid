@@ -58,6 +58,7 @@ class MainActivity : FlutterActivity() {
     private var pendingUtterance: Triple<String, String, Boolean>? = null
     private var pendingPlaybackResult: MethodChannel.Result? = null
     private var volumeReceiverRegistered: Boolean = false
+    private var clockReceiverRegistered: Boolean = false
 
     private val playbackAudioAttributes: AudioAttributes by lazy {
         AudioAttributes.Builder()
@@ -79,6 +80,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private val clockAndTimezoneReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            RousegridAlarmScheduler.rescheduleStoredDailyAlarmIfEnabled(applicationContext)
+            pushCurrentDeviceTimeZoneToFlutter()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -87,6 +95,7 @@ class MainActivity : FlutterActivity() {
             setTurnScreenOn(true)
         }
         initTtsIfNeeded()
+        registerClockAndTimezoneReceiverIfNeeded()
         captureAlarmTriggerFromIntent(intent)
     }
 
@@ -94,11 +103,13 @@ class MainActivity : FlutterActivity() {
         super.onStart()
         registerVolumeChangeReceiverIfNeeded()
         pushCurrentDeviceVolumeToFlutter()
+        pushCurrentDeviceTimeZoneToFlutter()
     }
 
     override fun onResume() {
         super.onResume()
         pushCurrentDeviceVolumeToFlutter()
+        pushCurrentDeviceTimeZoneToFlutter()
     }
 
     override fun onStop() {
@@ -163,6 +174,38 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun registerClockAndTimezoneReceiverIfNeeded() {
+        if (clockReceiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    addAction(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(clockAndTimezoneReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(clockAndTimezoneReceiver, filter)
+            }
+            clockReceiverRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterClockAndTimezoneReceiverIfNeeded() {
+        if (!clockReceiverRegistered) return
+        try {
+            unregisterReceiver(clockAndTimezoneReceiver)
+        } catch (_: Exception) {
+        } finally {
+            clockReceiverRegistered = false
+        }
+    }
+
     private fun readNormalizedDeviceVolume(): Double {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 1.0
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -181,6 +224,12 @@ class MainActivity : FlutterActivity() {
         } else {
             tz.id
         }
+        val observesDst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { !ZoneId.systemDefault().rules.isFixedOffset }
+                .getOrDefault(tz.observesDaylightTime())
+        } else {
+            tz.observesDaylightTime()
+        }
         val shortAbbr = tz.getDisplayName(isDst, TimeZone.SHORT, Locale.getDefault()) ?: ""
         val offsetMinutes = tz.getOffset(nowMillis) / 60_000
         return mapOf(
@@ -188,7 +237,15 @@ class MainActivity : FlutterActivity() {
             "abbreviation" to shortAbbr,
             "utcOffsetMinutes" to offsetMinutes,
             "isDaylightSaving" to isDst,
+            "observesDaylightSaving" to observesDst,
         )
+    }
+
+    private fun pushCurrentDeviceTimeZoneToFlutter() {
+        val snapshot = readDeviceTimeZoneInfoMap()
+        mainHandler.post {
+            voiceMethodChannel?.invokeMethod("onDeviceTimeZoneChanged", snapshot)
+        }
     }
 
     private fun pushCurrentDeviceVolumeToFlutter() {
@@ -814,6 +871,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         unregisterVolumeChangeReceiverIfNeeded()
+        unregisterClockAndTimezoneReceiverIfNeeded()
         stopAllOutput()
         tts?.shutdown()
         tts = null

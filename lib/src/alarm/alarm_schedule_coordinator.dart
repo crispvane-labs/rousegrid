@@ -30,6 +30,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
   final DateTime Function() _nowProvider;
 
   DateTime? _nextScheduledTarget;
+  Duration? _lastObservedUtcOffset;
   String? _lastFiredTargetKey;
   String? _lastAnnouncedCountdownLabel;
   Timer? _exactTriggerTimer;
@@ -111,6 +112,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     }
 
     final now = _nowProvider();
+    _lastObservedUtcOffset = now.timeZoneOffset;
     final target = schedule.nextTriggerAfter(now);
     _nextScheduledTarget = target;
     _lastAnnouncedCountdownLabel = countdownLabel;
@@ -123,6 +125,14 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
 
     _countdownTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_isDisposed) return;
+      final tickNow = _nowProvider();
+      if (_lastObservedUtcOffset != null &&
+          tickNow.timeZoneOffset != _lastObservedUtcOffset) {
+        _lastObservedUtcOffset = tickNow.timeZoneOffset;
+        unawaited(presetController.refreshDeviceTimeZoneInfo());
+        _syncScheduleTimer();
+        return;
+      }
       checkAndFireIfDue();
       final currentLabel = countdownLabel;
       if (currentLabel != _lastAnnouncedCountdownLabel) {
@@ -172,6 +182,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     // Advance immediately to the next daily occurrence after `target`.
     final afterTarget = target.add(const Duration(seconds: 1));
     final now = _nowProvider();
+    _lastObservedUtcOffset = now.timeZoneOffset;
     final baseline = now.isAfter(afterTarget) ? now : afterTarget;
     _cancelTimers();
     final nextTarget = schedule.nextTriggerAfter(baseline);
@@ -183,6 +194,14 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     );
     _countdownTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_isDisposed) return;
+      final tickNow = _nowProvider();
+      if (_lastObservedUtcOffset != null &&
+          tickNow.timeZoneOffset != _lastObservedUtcOffset) {
+        _lastObservedUtcOffset = tickNow.timeZoneOffset;
+        unawaited(presetController.refreshDeviceTimeZoneInfo());
+        _syncScheduleTimer();
+        return;
+      }
       checkAndFireIfDue();
       final currentLabel = countdownLabel;
       if (currentLabel != _lastAnnouncedCountdownLabel) {

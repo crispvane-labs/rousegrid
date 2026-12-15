@@ -34,6 +34,7 @@ class PresetMessageController extends ChangeNotifier {
         _neuralSynthesizer =
             neuralSynthesizer ?? const GeminiKoreNeuralSynthesizer() {
     _bridge.setDeviceVolumeChangedHandler(_handleDeviceVolumeChanged);
+    _bridge.setDeviceTimeZoneChangedHandler(_handleDeviceTimeZoneChanged);
   }
 
   static const String _savedMessageStorageKey = 'rousegrid.preset_message.v1';
@@ -90,6 +91,7 @@ class PresetMessageController extends ChangeNotifier {
   bool _osSchedulePermissionDenied = false;
   double _deviceVolumeLevel = 1.0;
   DeviceTimeZoneInfo _deviceTimeZoneInfo = DeviceTimeZoneInfo.fromSystemClock();
+  int _clockZoneSyncGeneration = 0;
   bool _isDisposed = false;
 
   String? _statusBanner;
@@ -168,6 +170,7 @@ class PresetMessageController extends ChangeNotifier {
   int get deviceVolumePercent =>
       (_deviceVolumeLevel.clamp(0.0, 1.0) * 100).round();
   DeviceTimeZoneInfo get deviceTimeZoneInfo => _deviceTimeZoneInfo;
+  int get clockZoneSyncGeneration => _clockZoneSyncGeneration;
   String? validationErrorForEntry(String entryId) =>
       _entryValidationErrors[entryId];
   String? get validationError {
@@ -278,7 +281,10 @@ class PresetMessageController extends ChangeNotifier {
       }
       _detectedLanguage = LanguageDetector.detect(draftMessage);
       await refreshDeviceVolumeLevel(notify: false);
-      await refreshDeviceTimeZoneInfo(notify: false);
+      await refreshDeviceTimeZoneInfo(
+        notify: false,
+        resyncArmedIfChanged: false,
+      );
       await _refreshTierIndicator(draftMessage, _detectedLanguage);
       if (_dailySchedule.isEnabled) {
         await _resyncArmedNativeScheduleIfEnabled();
@@ -346,20 +352,60 @@ class PresetMessageController extends ChangeNotifier {
     }
   }
 
-  /// Refreshes the device's active IANA region/time zone, abbreviation, and
-  /// UTC offset so `"Daily Wake-Up Alarm"` always displays the live time zone
-  /// next to the scheduled wake-up time.
-  Future<void> refreshDeviceTimeZoneInfo({bool notify = true}) async {
+  /// Refreshes the device's active IANA region/time zone, abbreviation, DST state,
+  /// and UTC offset, and automatically reschedules any armed OS daily alarm when
+  /// the region or DST offset changes (`Region, Time Zone & Daylight Saving Sync`).
+  Future<void> refreshDeviceTimeZoneInfo({
+    bool notify = true,
+    bool resyncArmedIfChanged = true,
+  }) async {
     try {
       final info = await _bridge.getDeviceTimeZoneInfo();
       if (_deviceTimeZoneInfo != info) {
         _deviceTimeZoneInfo = info;
+        _clockZoneSyncGeneration++;
+        if (resyncArmedIfChanged && _dailySchedule.isEnabled) {
+          await _resyncArmedNativeScheduleIfEnabled();
+        }
         if (notify && !_isDisposed) {
           notifyListeners();
         }
       }
     } catch (_) {
       // Non-fatal in headless test environments.
+    }
+  }
+
+  void _handleDeviceTimeZoneChanged(DeviceTimeZoneInfo nextInfo) {
+    _deviceTimeZoneInfo = nextInfo;
+    _clockZoneSyncGeneration++;
+    if (_dailySchedule.isEnabled) {
+      unawaited(_resyncArmedNativeScheduleIfEnabled());
+    }
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Explicitly re-reads the OS IANA time zone & Daylight Saving rules and
+  /// resynchronizes any armed daily wake-up alarm immediately.
+  Future<void> syncRegionTimeZoneAndDstNow() async {
+    try {
+      final info = await _bridge.getDeviceTimeZoneInfo();
+      _deviceTimeZoneInfo = info;
+      _clockZoneSyncGeneration++;
+      if (_dailySchedule.isEnabled) {
+        await _resyncArmedNativeScheduleIfEnabled();
+      }
+      _statusIsWarning = false;
+      _statusBanner =
+          'Synced Region, Time Zone & Daylight Saving: '
+          '${_deviceTimeZoneInfo.diemleafZoneDescription}.';
+    } catch (_) {
+      // Non-fatal in headless test environments.
+    }
+    if (!_isDisposed) {
+      notifyListeners();
     }
   }
 
@@ -1070,6 +1116,7 @@ class PresetMessageController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _bridge.setDeviceVolumeChangedHandler(null);
+    _bridge.setDeviceTimeZoneChangedHandler(null);
     _apiKeySaveDebounce?.cancel();
     _apiKeySaveDebounce = null;
     super.dispose();

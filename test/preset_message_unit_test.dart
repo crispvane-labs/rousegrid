@@ -36,6 +36,7 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   );
   Future<void> Function()? nativeAlarmTriggerHandler;
   void Function(double volumeLevel)? deviceVolumeChangedHandler;
+  void Function(DeviceTimeZoneInfo info)? deviceTimeZoneChangedHandler;
   int stopCalls = 0;
   final List<String> eventTrace = [];
   PlatformException? errorToThrowOnPlay;
@@ -198,6 +199,18 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   @override
   Future<DeviceTimeZoneInfo> getDeviceTimeZoneInfo() async {
     return simulatedTimeZoneInfo;
+  }
+
+  @override
+  void setDeviceTimeZoneChangedHandler(
+    void Function(DeviceTimeZoneInfo info)? handler,
+  ) {
+    deviceTimeZoneChangedHandler = handler;
+  }
+
+  void emitSimulatedTimeZoneChange(DeviceTimeZoneInfo nextInfo) {
+    simulatedTimeZoneInfo = nextInfo;
+    deviceTimeZoneChangedHandler?.call(nextInfo);
   }
 
   @override
