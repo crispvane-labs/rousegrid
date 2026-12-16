@@ -162,16 +162,22 @@ void main() {
           const BorderSide(color: Color(0xFFFFFFFF), width: 1.5),
         );
 
-        // Verify selected vs unselected AlarmOutputMode row inversion in Light Mode.
-        Container modeContainer(String storageValue) {
-          final tileFinder = find.byKey(Key('output_mode_$storageValue'));
+        // Open Edit Alarm and verify selected vs unselected Alerts row inversion in Light Mode.
+        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+        await tester.ensureVisible(editAlarmBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(editAlarmBtn);
+        await tester.pumpAndSettle();
+
+        Container alertContainer(String keySuffix) {
+          final tileFinder = find.byKey(Key('calendar_event_alert_$keySuffix'));
           return tester.widget<Container>(
             find.descendant(of: tileFinder, matching: find.byType(Container)),
           );
         }
 
         final selectedLightBox =
-            modeContainer('audible_only').decoration! as BoxDecoration;
+            alertContainer('no_alert').decoration! as BoxDecoration;
         expect(selectedLightBox.color, const Color(0xFF000000));
         expect(
           (selectedLightBox.border! as Border).top,
@@ -179,7 +185,8 @@ void main() {
         );
 
         final unselectedLightBox =
-            modeContainer('audible_and_vibration').decoration! as BoxDecoration;
+            alertContainer('notify_with_alarm_and_vibration').decoration!
+                as BoxDecoration;
         expect(unselectedLightBox.color, const Color(0xFFFFFFFF));
         expect(
           (unselectedLightBox.border! as Border).top,
@@ -190,10 +197,10 @@ void main() {
         await controller.setThemeModeName('dark');
         await tester.pumpAndSettle();
 
-        final darkButtonCtx = tester.element(
-          find.byKey(const Key('trigger_alarm_button')),
+        final darkCtx = tester.element(
+          find.byKey(const Key('calendar_event_save_button')),
         );
-        final darkTheme = Theme.of(darkButtonCtx);
+        final darkTheme = Theme.of(darkCtx);
         expect(darkTheme.scaffoldBackgroundColor, const Color(0xFF000000));
         final darkBtnStyle = darkTheme.filledButtonTheme.style!;
         expect(
@@ -206,7 +213,7 @@ void main() {
         );
 
         final selectedDarkBox =
-            modeContainer('audible_only').decoration! as BoxDecoration;
+            alertContainer('no_alert').decoration! as BoxDecoration;
         expect(selectedDarkBox.color, const Color(0xFFFFFFFF));
         expect(
           (selectedDarkBox.border! as Border).top,
@@ -214,7 +221,8 @@ void main() {
         );
 
         final unselectedDarkBox =
-            modeContainer('audible_and_vibration').decoration! as BoxDecoration;
+            alertContainer('notify_with_alarm_and_vibration').decoration!
+                as BoxDecoration;
         expect(unselectedDarkBox.color, const Color(0xFF000000));
         expect(
           (unselectedDarkBox.border! as Border).top,

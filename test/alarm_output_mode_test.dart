@@ -178,8 +178,15 @@ void main() {
   });
 
   testWidgets(
-    'Feature 4 UI toggles all 3 output modes, persists selection, and triggers silent Vibration Only alert cleanly',
+    'Homescreen removes standalone Alarm Output Mode card while Edit Alarm -> Alerts configures and persists all output modes cleanly',
     (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1344, 2992);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       final bridge = FakeVoicePlatformBridge();
       final controller = PresetMessageController(bridge: bridge);
       await controller.initialize();
@@ -187,35 +194,67 @@ void main() {
       await tester.pumpWidget(RousegridApp(controller: controller));
       await tester.pumpAndSettle();
 
-      // 1. Default Audible Only shown; all 3 toggle rows meet >= 48dp height.
-      expect(find.text('Alarm Output Mode: Audible Only'), findsOneWidget);
-      final audibleTile = find.byKey(const Key('output_mode_audible_only'));
-      final bothTile = find.byKey(
-        const Key('output_mode_audible_and_vibration'),
-      );
-      final vibOnlyTile = find.byKey(const Key('output_mode_vibration_only'));
-
-      await tester.ensureVisible(bothTile);
-      expect(tester.getSize(audibleTile).height, greaterThanOrEqualTo(48));
-      expect(tester.getSize(bothTile).height, greaterThanOrEqualTo(48));
-
-      // 2. Toggle to Audible + Vibration -> persists locally.
-      await tester.tap(bothTile);
-      await tester.pumpAndSettle();
+      // 1. Standalone homescreen Alarm Output Mode card and tiles are completely removed.
+      expect(find.byKey(const Key('alarm_output_mode_card')), findsNothing);
       expect(
-        find.text('Alarm Output Mode: Audible + Vibration'),
-        findsOneWidget,
+        find.byKey(const Key('configured_output_mode_label')),
+        findsNothing,
       );
+      expect(find.byKey(const Key('output_mode_audible_only')), findsNothing);
+      expect(
+        find.byKey(const Key('output_mode_audible_and_vibration')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('output_mode_vibration_only')), findsNothing);
+
+      // 2. Open Edit Alarm -> Alerts -> select Notify with alarm & vibration -> Save -> persists locally.
+      final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+      await tester.ensureVisible(editAlarmBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(editAlarmBtn);
+      await tester.pumpAndSettle();
+
+      final audibleVibAlert = find.byKey(
+        const Key('calendar_event_alert_notify_with_alarm_and_vibration'),
+      );
+      await tester.ensureVisible(audibleVibAlert);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(audibleVibAlert).height, greaterThanOrEqualTo(48));
+      await tester.tap(audibleVibAlert);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const Key('calendar_event_save_button'));
+      await tester.ensureVisible(saveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(controller.alarmOutputMode, AlarmOutputMode.audibleAndVibration);
       expect(
         bridge.storage['rousegrid.alarm_output_mode.v1'],
         'audible_and_vibration',
       );
 
-      // 3. Toggle to Vibration Only -> persists locally -> trigger alarm -> 0 audio calls!
-      await tester.ensureVisible(vibOnlyTile);
-      await tester.tap(vibOnlyTile);
+      // 3. Re-open Edit Alarm -> Alerts -> select Notify with no alarm (Vibration Only) -> Save -> trigger alarm -> 0 audio calls!
+      await tester.ensureVisible(editAlarmBtn);
       await tester.pumpAndSettle();
-      expect(find.text('Alarm Output Mode: Vibration Only'), findsOneWidget);
+      await tester.tap(editAlarmBtn);
+      await tester.pumpAndSettle();
+
+      final vibOnlyAlert = find.byKey(
+        const Key('calendar_event_alert_notify_no_alarm'),
+      );
+      await tester.ensureVisible(vibOnlyAlert);
+      await tester.pumpAndSettle();
+      await tester.tap(vibOnlyAlert);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(saveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(controller.alarmOutputMode, AlarmOutputMode.vibrationOnly);
       expect(
         bridge.storage['rousegrid.alarm_output_mode.v1'],
         'vibration_only',
@@ -223,6 +262,7 @@ void main() {
 
       final triggerBtn = find.byKey(const Key('trigger_alarm_button'));
       await tester.ensureVisible(triggerBtn);
+      await tester.pumpAndSettle();
       await tester.tap(triggerBtn);
       await tester.pump();
 

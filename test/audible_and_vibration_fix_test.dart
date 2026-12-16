@@ -198,11 +198,24 @@ void main() {
         await tester.pumpWidget(RousegridApp(controller: controller));
         await tester.pumpAndSettle();
 
-        final audibleVibTile = find.byKey(
-          const Key('output_mode_audible_and_vibration'),
+        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+        await tester.ensureVisible(editAlarmBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(editAlarmBtn);
+        await tester.pumpAndSettle();
+
+        final audibleVibAlert = find.byKey(
+          const Key('calendar_event_alert_notify_with_alarm_and_vibration'),
         );
-        await tester.ensureVisible(audibleVibTile);
-        await tester.tap(audibleVibTile);
+        await tester.ensureVisible(audibleVibAlert);
+        await tester.pumpAndSettle();
+        await tester.tap(audibleVibAlert);
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.byKey(const Key('calendar_event_save_button'));
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveBtn);
         await tester.pumpAndSettle();
         expect(controller.alarmOutputMode, AlarmOutputMode.audibleAndVibration);
 
