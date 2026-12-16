@@ -180,15 +180,29 @@ void main() {
       );
       expect(openPermBtn, findsNothing);
 
-      // Disarm switch so no background timers remain active.
-      final enableSwitch = find.byKey(const Key('daily_alarm_enable_switch'));
-      await tester.ensureVisible(enableSwitch);
-      await tester.tap(enableSwitch);
+      // Toggle switch is removed from Daily Wake-Up Alarm; disarm cleanly via Edit Alarm -> No alert -> Save.
+      expect(
+        find.byKey(const Key('daily_alarm_enable_switch')),
+        findsNothing,
+      );
+      final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+      await tester.ensureVisible(editAlarmBtn);
+      await tester.tap(editAlarmBtn);
+      await tester.pumpAndSettle();
+
+      final noAlertBtn = find.byKey(const Key('calendar_event_alert_no_alert'));
+      await tester.ensureVisible(noAlertBtn);
+      await tester.tap(noAlertBtn);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const Key('calendar_event_save_button'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
       expect(controller.dailySchedule.isEnabled, isFalse);
       expect(
-        find.text('Off — Toggle switch to arm daily wake-up alarm'),
+        find.text('No alert — Open Edit Alarm to arm daily wake-up alarm'),
         findsOneWidget,
       );
     },

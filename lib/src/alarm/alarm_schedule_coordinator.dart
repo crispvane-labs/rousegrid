@@ -56,7 +56,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
   String get countdownLabel {
     final schedule = presetController.dailySchedule;
     if (!schedule.isEnabled) {
-      return 'Off — Toggle switch to arm daily wake-up alarm';
+      return 'No alert — Open Edit Alarm to arm daily wake-up alarm';
     }
     if (_nextScheduledTarget == null) {
       return 'Completed — Open Edit Alarm to schedule next alarm';

@@ -820,26 +820,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   ],
                                 ),
                               ),
-                              Semantics(
-                                label: 'Enable daily wake-up alarm',
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 56,
-                                    minHeight: 48,
-                                  ),
-                                  child: Switch(
-                                    key: const Key('daily_alarm_enable_switch'),
-                                    value: ctrl.dailySchedule.isEnabled,
-                                    onChanged: alarm.isRinging
-                                        ? null
-                                        : (enabled) {
-                                            ctrl.updateDailyAlarmSchedule(
-                                              isEnabled: enabled,
-                                            );
-                                          },
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                           if (ctrl.dailySchedule.effectiveTitle !=

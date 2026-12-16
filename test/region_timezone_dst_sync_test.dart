@@ -240,10 +240,12 @@ void main() {
           findsOneWidget,
         );
 
-        // Disarm alarm switch before exiting test so no periodic timers remain pending.
-        final enableSwitch = find.byKey(const Key('daily_alarm_enable_switch'));
-        await tester.ensureVisible(enableSwitch);
-        await tester.tap(enableSwitch);
+        // Disarm alarm before exiting test so no periodic timers remain pending.
+        expect(
+          find.byKey(const Key('daily_alarm_enable_switch')),
+          findsNothing,
+        );
+        await controller.updateDailyAlarmSchedule(isEnabled: false);
         await tester.pumpAndSettle();
       },
     );

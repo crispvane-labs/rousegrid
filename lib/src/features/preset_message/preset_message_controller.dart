@@ -981,9 +981,23 @@ class PresetMessageController extends ChangeNotifier {
       return false;
     }
 
+    int nextEndHour = _dailySchedule.endHour;
+    int nextEndMinute = _dailySchedule.endMinute;
+    if (hour != null || minute != null) {
+      final startTotal = nextHour * 60 + nextMinute;
+      final endTotal = nextEndHour * 60 + nextEndMinute;
+      if (endTotal <= startTotal) {
+        final bumped = (startTotal + 30) % (24 * 60);
+        nextEndHour = bumped ~/ 60;
+        nextEndMinute = bumped % 60;
+      }
+    }
+
     _dailySchedule = _dailySchedule.copyWith(
       hour: nextHour,
       minute: nextMinute,
+      endHour: nextEndHour,
+      endMinute: nextEndMinute,
       isEnabled: nextEnabled,
     );
 
@@ -1029,7 +1043,7 @@ class PresetMessageController extends ChangeNotifier {
     } else {
       _osSchedulePermissionDenied = false;
       _statusIsWarning = false;
-      _statusBanner = 'Daily wake-up alarm turned off.';
+      _statusBanner = 'Daily wake-up alarm set to No alert (disarmed).';
       try {
         await _bridge.cancelNativeDailyAlarm();
       } catch (_) {

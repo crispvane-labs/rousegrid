@@ -213,6 +213,7 @@ class _DiemleafCalendarEventEditorSheetState
     _endTime = DailyAlarmSchedule.isValidTime(s.endHour, s.endMinute)
         ? TimeOfDay(hour: s.endHour, minute: s.endMinute)
         : TimeOfDay(hour: defaultEndDt.hour, minute: defaultEndDt.minute);
+    _recalculateEndFromStart();
     _selectedZoneId = s.zoneId;
 
     _repeatPreset = s.repeatPreset;
