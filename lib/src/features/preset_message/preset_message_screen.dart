@@ -1206,7 +1206,40 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               ),
                             ),
                           ],
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Semantics(
+                              button: !alarm.isRinging,
+                              label:
+                                  'Next alarm date: '
+                                  '${_scheduleCoordinator.nextAlarmDateLabel}',
+                              child: InkWell(
+                                key: const Key('scheduled_date_tap_target'),
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: alarm.isRinging
+                                    ? null
+                                    : _openEditCalendarEventAlarmSheet,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    _scheduleCoordinator.nextAlarmDateLabel,
+                                    key: const Key(
+                                      'scheduled_date_display_text',
+                                    ),
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          color: colorScheme.onSurface,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
                           LayoutBuilder(
                             builder: (context, timeRowConstraints) {
                               final textScale = MediaQuery.textScalerOf(

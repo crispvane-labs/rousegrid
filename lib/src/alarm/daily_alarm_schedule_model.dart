@@ -270,6 +270,21 @@ class DailyAlarmSchedule {
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
+  /// Formats a calendar date with short weekday for the Daily Wake-Up Alarm
+  /// next-alarm readout (e.g., `Wed, 16 Dec 2026`).
+  static String formatAlarmDateWithWeekday(DateTime date) {
+    const weekdays = <String>[
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+    ];
+    return '${weekdays[date.weekday - 1]}, ${formatMediumDate(date)}';
+  }
+
   DailyAlarmSchedule copyWith({
     int? hour,
     int? minute,
@@ -614,6 +629,38 @@ class DailyAlarmSchedule {
       }
     }
     return chosenDay == day.day;
+  }
+
+  /// Resolves the next upcoming alarm [DateTime] for display (preferring an
+  /// active [scheduledTarget] when armed, otherwise evaluating the recurrence
+  /// schedule against [now] regardless of armed/disarmed toggle state).
+  DateTime? resolveNextAlarmDateTime(
+    DateTime now, {
+    DateTime? scheduledTarget,
+  }) {
+    if (scheduledTarget != null) return scheduledTarget;
+    return nextOccurrenceOrNullAfter(now);
+  }
+
+  /// Formats the next alarm date label displayed above the alarm time in
+  /// `'Daily Wake-Up Alarm'`. If a bounded or non-repeating schedule has
+  /// already completed all occurrences, appends `(Completed)` to its anchor date.
+  String formatNextAlarmDateLabel(
+    DateTime now, {
+    DateTime? scheduledTarget,
+  }) {
+    final next = resolveNextAlarmDateTime(
+      now,
+      scheduledTarget: scheduledTarget,
+    );
+    if (next != null) {
+      return formatAlarmDateWithWeekday(next);
+    }
+    final anchor = parseIsoDate(startDateIso);
+    if (anchor != null) {
+      return '${formatAlarmDateWithWeekday(anchor)} (Completed)';
+    }
+    return formatAlarmDateWithWeekday(nextTriggerAfter(now));
   }
 
   /// Computes the next strictly future occurrence after [now] using calendar-day

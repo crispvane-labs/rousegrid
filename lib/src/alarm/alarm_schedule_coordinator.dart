@@ -33,12 +33,25 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
   Duration? _lastObservedUtcOffset;
   String? _lastFiredTargetKey;
   String? _lastAnnouncedCountdownLabel;
+  String? _lastAnnouncedDateLabel;
   Timer? _exactTriggerTimer;
   Timer? _countdownTicker;
   bool _checkedInitialNativeTrigger = false;
   bool _isDisposed = false;
 
   DateTime? get nextScheduledTarget => _nextScheduledTarget;
+
+  DateTime? get resolvedNextAlarmDateTime =>
+      presetController.dailySchedule.resolveNextAlarmDateTime(
+        _nowProvider(),
+        scheduledTarget: _nextScheduledTarget,
+      );
+
+  String get nextAlarmDateLabel =>
+      presetController.dailySchedule.formatNextAlarmDateLabel(
+        _nowProvider(),
+        scheduledTarget: _nextScheduledTarget,
+      );
 
   String get countdownLabel {
     final schedule = presetController.dailySchedule;
@@ -118,6 +131,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     if (!schedule.isEnabled) {
       _nextScheduledTarget = null;
       _lastAnnouncedCountdownLabel = countdownLabel;
+      _lastAnnouncedDateLabel = nextAlarmDateLabel;
       notifyListeners();
       return;
     }
@@ -127,6 +141,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     final target = schedule.nextOccurrenceOrNullAfter(now);
     _nextScheduledTarget = target;
     _lastAnnouncedCountdownLabel = countdownLabel;
+    _lastAnnouncedDateLabel = nextAlarmDateLabel;
     if (target == null) {
       notifyListeners();
       return;
@@ -150,8 +165,11 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       }
       checkAndFireIfDue();
       final currentLabel = countdownLabel;
-      if (currentLabel != _lastAnnouncedCountdownLabel) {
+      final currentDateLabel = nextAlarmDateLabel;
+      if (currentLabel != _lastAnnouncedCountdownLabel ||
+          currentDateLabel != _lastAnnouncedDateLabel) {
         _lastAnnouncedCountdownLabel = currentLabel;
+        _lastAnnouncedDateLabel = currentDateLabel;
         notifyListeners();
       }
     });
@@ -205,6 +223,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
     _nextScheduledTarget = nextTarget;
     if (nextTarget == null) {
       _lastAnnouncedCountdownLabel = countdownLabel;
+      _lastAnnouncedDateLabel = nextAlarmDateLabel;
       notifyListeners();
       return;
     }
@@ -225,12 +244,16 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       }
       checkAndFireIfDue();
       final currentLabel = countdownLabel;
-      if (currentLabel != _lastAnnouncedCountdownLabel) {
+      final currentDateLabel = nextAlarmDateLabel;
+      if (currentLabel != _lastAnnouncedCountdownLabel ||
+          currentDateLabel != _lastAnnouncedDateLabel) {
         _lastAnnouncedCountdownLabel = currentLabel;
+        _lastAnnouncedDateLabel = currentDateLabel;
         notifyListeners();
       }
     });
     _lastAnnouncedCountdownLabel = countdownLabel;
+    _lastAnnouncedDateLabel = nextAlarmDateLabel;
     notifyListeners();
   }
 
