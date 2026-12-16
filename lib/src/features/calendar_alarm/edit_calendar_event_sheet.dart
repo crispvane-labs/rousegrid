@@ -246,11 +246,13 @@ class _DiemleafCalendarEventEditorSheetState
   }
 
   static String _formatTimeLabel(TimeOfDay t) {
-    final hh = t.hour.toString().padLeft(2, '0');
-    final mm = t.minute.toString().padLeft(2, '0');
     final period = t.hour >= 12 ? 'PM' : 'AM';
-    final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    return '$hh:$mm ($h12:$mm $period)';
+    final h12 = (t.hour % 12 == 0 ? 12 : t.hour % 12).toString().padLeft(
+      2,
+      '0',
+    );
+    final mm = t.minute.toString().padLeft(2, '0');
+    return '$h12:$mm $period';
   }
 
   String _zoneDisplayLabel() {

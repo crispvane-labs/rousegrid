@@ -107,7 +107,8 @@ void main() {
 
         // Default 07:00 alarm at 11:45 AM on Wed 16 Dec 2026 -> next alarm is Thu, 17 Dec 2026.
         expect(find.text('Thu, 17 Dec 2026'), findsOneWidget);
-        expect(find.text('07:00 (7:00 AM)'), findsOneWidget);
+        expect(find.text('07:00 AM'), findsOneWidget);
+        expect(find.textContaining('07:00 ('), findsNothing);
 
         // Verify "Date" is strictly positioned ABOVE "Time" (`dateRect.bottom <= timeRect.top`),
         // while timezone badge remains next to Time.
@@ -118,11 +119,12 @@ void main() {
         expect(dateRect.bottom, lessThanOrEqualTo(timeRect.top));
         expect(badgeRect.left, greaterThanOrEqualTo(timeRect.right));
 
-        // Update alarm time to 18:30 (still ahead today at 11:45 AM) -> displays today's date (Wed, 16 Dec 2026).
+        // Update alarm time to 18:30 (still ahead today at 11:45 AM) -> displays today's date (Wed, 16 Dec 2026) and single 12h HH:mm AM/PM time.
         await presetCtrl.updateDailyAlarmSchedule(hour: 18, minute: 30);
         await tester.pumpAndSettle();
         expect(find.text('Wed, 16 Dec 2026'), findsOneWidget);
-        expect(find.text('18:30 (6:30 PM)'), findsOneWidget);
+        expect(find.text('06:30 PM'), findsOneWidget);
+        expect(find.textContaining('18:30'), findsNothing);
 
         // Update schedule with a future start date (`2027-01-15`) -> displays Fri, 15 Jan 2027.
         await presetCtrl.applyCalendarEventAlarmConfig(
@@ -135,7 +137,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Fri, 15 Jan 2027'), findsOneWidget);
-        expect(find.text('06:15 (6:15 AM)'), findsOneWidget);
+        expect(find.text('06:15 AM'), findsOneWidget);
 
         // Tapping the next-alarm Date opens the alarm schedule editor sheet.
         final dateTapTarget = find.byKey(const Key('scheduled_date_tap_target'));

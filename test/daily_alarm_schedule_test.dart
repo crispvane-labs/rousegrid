@@ -13,22 +13,22 @@ import 'preset_message_unit_test.dart';
 
 void main() {
   group('DailyAlarmSchedule formatting, rollover & JSON resilience', () {
-    test('formats 24h and 12h labels and validates bounds', () {
+    test('formats 12h HH:mm AM/PM single-time labels and validates bounds', () {
       const def = DailyAlarmSchedule();
-      expect(def.combinedTimeLabel, '07:00 (7:00 AM)');
+      expect(def.combinedTimeLabel, '07:00 AM');
       expect(def.isEnabled, isFalse);
 
       expect(
         const DailyAlarmSchedule(hour: 0, minute: 5).combinedTimeLabel,
-        '00:05 (12:05 AM)',
+        '12:05 AM',
       );
       expect(
         const DailyAlarmSchedule(hour: 12, minute: 30).combinedTimeLabel,
-        '12:30 (12:30 PM)',
+        '12:30 PM',
       );
       expect(
         const DailyAlarmSchedule(hour: 18, minute: 45).combinedTimeLabel,
-        '18:45 (6:45 PM)',
+        '06:45 PM',
       );
 
       expect(DailyAlarmSchedule.isValidTime(-1, 0), isFalse);
@@ -143,7 +143,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Daily Wake-Up Alarm'), findsOneWidget);
-      expect(find.text('07:00 (7:00 AM)'), findsOneWidget);
+      expect(find.text('07:00 AM'), findsOneWidget);
+      expect(find.textContaining('07:00 ('), findsNothing);
 
       final quickArmBtn = find.byKey(const Key('quick_arm_next_minute_button'));
       await tester.ensureVisible(quickArmBtn);

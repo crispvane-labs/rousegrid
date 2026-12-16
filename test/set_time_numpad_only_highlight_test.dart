@@ -170,7 +170,7 @@ void main() {
           await tester.tap(find.byKey(const Key('diemleaf_set_time_ok_button')));
           await tester.pumpAndSettle();
 
-          expect(find.text('08:45 (8:45 AM)'), findsOneWidget);
+          expect(find.text('08:45 AM'), findsOneWidget);
 
           // 5. Verify End Date & End Time boxes are completely removed.
           expect(

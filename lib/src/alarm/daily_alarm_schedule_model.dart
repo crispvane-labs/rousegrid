@@ -152,16 +152,19 @@ class DailyAlarmSchedule {
     return '$hh:$mm';
   }
 
-  /// 12-hour `H:MM AM/PM` format (e.g., `7:00 AM`, `12:00 PM`, `12:05 AM`).
+  /// 12-hour `HH:mm AM/PM` format (e.g., `07:00 AM`, `12:00 PM`, `12:05 AM`, `06:45 PM`).
   String get formatted12h {
     final period = hour >= 12 ? 'PM' : 'AM';
-    final displayHour = hour % 12 == 0 ? 12 : hour % 12;
+    final displayHour = (hour % 12 == 0 ? 12 : hour % 12).toString().padLeft(
+      2,
+      '0',
+    );
     final mm = minute.toString().padLeft(2, '0');
     return '$displayHour:$mm $period';
   }
 
-  /// Combined unambiguous readout (`07:00 (7:00 AM)`).
-  String get combinedTimeLabel => '$formatted24h ($formatted12h)';
+  /// Single unambiguous 12-hour `HH:mm AM/PM` readout (e.g., `07:00 AM`).
+  String get combinedTimeLabel => formatted12h;
 
   String get effectiveTitle =>
       title.trim().isEmpty ? defaultTitle : title.trim();
