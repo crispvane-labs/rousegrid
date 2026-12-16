@@ -925,15 +925,34 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 child: Row(
                                   children: [
                                     if (ctrl.dailySchedule.isPinned) ...[
-                                      const Icon(
-                                        Icons.star,
-                                        key: Key(
-                                          'scheduled_event_pinned_star_icon',
+                                      Container(
+                                        key: const Key(
+                                          'scheduled_event_pinned_badge',
                                         ),
-                                        color: Color(0xFFFFC107),
-                                        size: 20,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.onSurface,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                          border: Border.all(
+                                            color: colorScheme.surface,
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Pinned',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: colorScheme.surface,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 8),
                                     ],
                                     Expanded(
                                       child: Semantics(

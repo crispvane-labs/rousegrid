@@ -24,8 +24,6 @@ class CalendarEventAlarmEditResult {
   final int? recognizedDurationMinutes;
 }
 
-const Color _diemleafYellowStarColor = Color(0xFFFFC107);
-
 const List<MapEntry<int, String>> _weekRowDays = <MapEntry<int, String>>[
   MapEntry(DateTime.sunday, 'S'),
   MapEntry(DateTime.monday, 'M'),
@@ -792,37 +790,30 @@ class _DiemleafCalendarEventEditorSheetState
             ),
             const SizedBox(height: 12),
 
-            // 'Pinned' button above "Edit event title" row -> turns into yellow star when pinned
+            // 'Not Pinned' / 'Pinned' dynamic monochrome toggle button (no star icon)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: OutlinedButton(
-                  key: const Key('calendar_event_pinned_button'),
-                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                    isLight: isLight,
-                    isTapped:
-                        _isPinned ||
-                        _isSheetButtonTapped('calendar_event_pinned_button'),
+              child: Semantics(
+                button: true,
+                toggled: _isPinned,
+                selected: _isPinned,
+                label: _isPinned ? 'Pinned' : 'Not Pinned',
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton(
+                    key: const Key('calendar_event_pinned_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: _isPinned,
+                    ),
+                    onPressed: () {
+                      RousegridKeyboardDismiss.hide(context);
+                      setState(() {
+                        _isPinned = !_isPinned;
+                      });
+                    },
+                    child: Text(_isPinned ? 'Pinned' : 'Not Pinned'),
                   ),
-                  onPressed: () {
-                    RousegridKeyboardDismiss.hide(context);
-                    setState(() {
-                      _tappedSheetButtons.add('calendar_event_pinned_button');
-                      _isPinned = !_isPinned;
-                    });
-                  },
-                  child: _isPinned
-                      ? Semantics(
-                          label: 'Pinned (yellow star)',
-                          child: const Icon(
-                            Icons.star,
-                            key: Key('calendar_event_pinned_star_icon'),
-                            color: _diemleafYellowStarColor,
-                            size: 28,
-                          ),
-                        )
-                      : const Text('Pinned'),
                 ),
               ),
             ),
