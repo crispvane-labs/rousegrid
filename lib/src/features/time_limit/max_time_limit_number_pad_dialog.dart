@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../alarm/alert_time_limit_model.dart';
+import '../../theme/rousegrid_monochrome_theme.dart';
 
 /// Displays Rousegrid's custom on-screen `0–9` number pad for configuring the
 /// maximum alarm sounding duration in minutes (default: 30 minutes).
@@ -37,6 +38,7 @@ class _MaxTimeLimitNumberPadDialogState
   late final FocusNode _paneFocusNode;
   late final TextEditingController _minuteSelectionController;
   String? _errorText;
+  final Set<String> _tappedPadButtons = <String>{};
 
   @override
   void initState() {
@@ -77,8 +79,11 @@ class _MaxTimeLimitNumberPadDialogState
     });
   }
 
-  void _pressKey(String key) {
+  void _pressKey(String key, {String? tappedButtonId}) {
     setState(() {
+      if (tappedButtonId != null) {
+        _tappedPadButtons.add(tappedButtonId);
+      }
       _digits = AlertTimeLimitModel.applyNumberPadKey(
         currentDigits: _digits,
         key: key,
@@ -111,7 +116,10 @@ class _MaxTimeLimitNumberPadDialogState
     }
     if (key == LogicalKeyboardKey.backspace ||
         key == LogicalKeyboardKey.delete) {
-      _pressKey(AlertTimeLimitModel.keyBackspace);
+      _pressKey(
+        AlertTimeLimitModel.keyBackspace,
+        tappedButtonId: 'numpad_key_backspace',
+      );
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter ||
@@ -121,13 +129,14 @@ class _MaxTimeLimitNumberPadDialogState
     }
     final ch = event.character;
     if (ch != null && RegExp(r'^\d$').hasMatch(ch)) {
-      _pressKey(ch);
+      _pressKey(ch, tappedButtonId: 'numpad_key_$ch');
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }
 
   void _handleSave() {
+    setState(() => _tappedPadButtons.add('numpad_save_button'));
     final validation = AlertTimeLimitModel.validateDigits(_digits);
     if (!validation.isValid || validation.minutes == null) {
       setState(() {
@@ -141,16 +150,20 @@ class _MaxTimeLimitNumberPadDialogState
   Widget _buildDigitButton({
     required String digit,
     required ThemeData theme,
+    required bool isLight,
   }) {
+    final buttonId = 'numpad_key_$digit';
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: FilledButton.tonal(
-            key: Key('numpad_key_$digit'),
-            onPressed: () => _pressKey(digit),
-            style: FilledButton.styleFrom(
+            key: Key(buttonId),
+            onPressed: () => _pressKey(digit, tappedButtonId: buttonId),
+            style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+              isLight: isLight,
+              isTapped: _tappedPadButtons.contains(buttonId),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -171,6 +184,7 @@ class _MaxTimeLimitNumberPadDialogState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
     final colorScheme = theme.colorScheme;
     final displayValue = _digits.isEmpty ? '—' : _digits;
     final bool highlightAll = _isMinuteSelectedAll && _digits.isNotEmpty;
@@ -307,8 +321,16 @@ class _MaxTimeLimitNumberPadDialogState
                   constraints: const BoxConstraints(minHeight: 48),
                   child: TextButton.icon(
                     key: const Key('numpad_reset_30_button'),
-                    onPressed: () =>
-                        _pressKey(AlertTimeLimitModel.keyResetDefault),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: _tappedPadButtons.contains(
+                        'numpad_reset_30_button',
+                      ),
+                    ),
+                    onPressed: () => _pressKey(
+                      AlertTimeLimitModel.keyResetDefault,
+                      tappedButtonId: 'numpad_reset_30_button',
+                    ),
                     icon: const Icon(Icons.restore, size: 18),
                     label: const Text('Reset to 30 mins (Default)'),
                   ),
@@ -319,23 +341,23 @@ class _MaxTimeLimitNumberPadDialogState
               // 3x4 Custom On-Screen Number Pad
               Row(
                 children: [
-                  _buildDigitButton(digit: '1', theme: theme),
-                  _buildDigitButton(digit: '2', theme: theme),
-                  _buildDigitButton(digit: '3', theme: theme),
+                  _buildDigitButton(digit: '1', theme: theme, isLight: isLight),
+                  _buildDigitButton(digit: '2', theme: theme, isLight: isLight),
+                  _buildDigitButton(digit: '3', theme: theme, isLight: isLight),
                 ],
               ),
               Row(
                 children: [
-                  _buildDigitButton(digit: '4', theme: theme),
-                  _buildDigitButton(digit: '5', theme: theme),
-                  _buildDigitButton(digit: '6', theme: theme),
+                  _buildDigitButton(digit: '4', theme: theme, isLight: isLight),
+                  _buildDigitButton(digit: '5', theme: theme, isLight: isLight),
+                  _buildDigitButton(digit: '6', theme: theme, isLight: isLight),
                 ],
               ),
               Row(
                 children: [
-                  _buildDigitButton(digit: '7', theme: theme),
-                  _buildDigitButton(digit: '8', theme: theme),
-                  _buildDigitButton(digit: '9', theme: theme),
+                  _buildDigitButton(digit: '7', theme: theme, isLight: isLight),
+                  _buildDigitButton(digit: '8', theme: theme, isLight: isLight),
+                  _buildDigitButton(digit: '9', theme: theme, isLight: isLight),
                 ],
               ),
               Row(
@@ -347,9 +369,15 @@ class _MaxTimeLimitNumberPadDialogState
                         constraints: const BoxConstraints(minHeight: 48),
                         child: OutlinedButton(
                           key: const Key('numpad_key_clear'),
-                          onPressed: () =>
-                              _pressKey(AlertTimeLimitModel.keyClear),
-                          style: OutlinedButton.styleFrom(
+                          onPressed: () => _pressKey(
+                            AlertTimeLimitModel.keyClear,
+                            tappedButtonId: 'numpad_key_clear',
+                          ),
+                          style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                            isLight: isLight,
+                            isTapped: _tappedPadButtons.contains(
+                              'numpad_key_clear',
+                            ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -362,7 +390,7 @@ class _MaxTimeLimitNumberPadDialogState
                       ),
                     ),
                   ),
-                  _buildDigitButton(digit: '0', theme: theme),
+                  _buildDigitButton(digit: '0', theme: theme, isLight: isLight),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(4),
@@ -370,9 +398,15 @@ class _MaxTimeLimitNumberPadDialogState
                         constraints: const BoxConstraints(minHeight: 48),
                         child: OutlinedButton(
                           key: const Key('numpad_key_backspace'),
-                          onPressed: () =>
-                              _pressKey(AlertTimeLimitModel.keyBackspace),
-                          style: OutlinedButton.styleFrom(
+                          onPressed: () => _pressKey(
+                            AlertTimeLimitModel.keyBackspace,
+                            tappedButtonId: 'numpad_key_backspace',
+                          ),
+                          style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                            isLight: isLight,
+                            isTapped: _tappedPadButtons.contains(
+                              'numpad_key_backspace',
+                            ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -398,7 +432,18 @@ class _MaxTimeLimitNumberPadDialogState
                     constraints: const BoxConstraints(minHeight: 48),
                     child: TextButton(
                       key: const Key('numpad_cancel_button'),
-                      onPressed: () => Navigator.of(context).pop(),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _tappedPadButtons.contains(
+                          'numpad_cancel_button',
+                        ),
+                      ),
+                      onPressed: () {
+                        setState(
+                          () => _tappedPadButtons.add('numpad_cancel_button'),
+                        );
+                        Navigator.of(context).pop();
+                      },
                       child: const Text('Cancel'),
                     ),
                   ),
@@ -406,6 +451,12 @@ class _MaxTimeLimitNumberPadDialogState
                     constraints: const BoxConstraints(minHeight: 48),
                     child: FilledButton.icon(
                       key: const Key('numpad_save_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _tappedPadButtons.contains(
+                          'numpad_save_button',
+                        ),
+                      ),
                       onPressed: _handleSave,
                       icon: const Icon(Icons.timer_outlined),
                       label: const Text('Save Time Limit'),

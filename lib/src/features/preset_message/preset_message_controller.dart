@@ -103,6 +103,8 @@ class PresetMessageController extends ChangeNotifier {
   FocusDndStatus _focusDndStatus = const FocusDndStatus(isActive: false);
   MarkdownSyncStatus _markdownSyncStatus = const MarkdownSyncStatus();
   bool _isMarkdownSyncNowTapped = false;
+  final Set<String> _tappedButtonIds = <String>{};
+  final Map<String, String> _tappedExclusiveGroupButtons = <String, String>{};
   int _clockZoneSyncGeneration = 0;
   bool _isDisposed = false;
 
@@ -115,6 +117,39 @@ class PresetMessageController extends ChangeNotifier {
   bool get isAtMaxPresetMessages =>
       _draftEntries.length >= PresetMessageModel.maxPresetMessages;
   bool get isMarkdownSyncNowTapped => _isMarkdownSyncNowTapped;
+  bool isButtonTapped(String buttonId) => _tappedButtonIds.contains(buttonId);
+
+  /// Marks [buttonId] as tapped so it renders in its dynamic inverted
+  /// monochrome tapped state (black background + white text in Light Mode;
+  /// white background + black text in Dark Mode). When [exclusiveGroup] is
+  /// supplied, clears the previously tapped sibling in that group.
+  void markButtonTapped(
+    String buttonId, {
+    String? exclusiveGroup,
+    bool notify = true,
+  }) {
+    if (exclusiveGroup != null) {
+      final prev = _tappedExclusiveGroupButtons[exclusiveGroup];
+      if (prev != null && prev != buttonId) {
+        _tappedButtonIds.remove(prev);
+      }
+      _tappedExclusiveGroupButtons[exclusiveGroup] = buttonId;
+    }
+    _tappedButtonIds.add(buttonId);
+    if (notify && !_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Clears a previously tapped button indicator (for example, resetting
+  /// `stop_alarm_button` when a fresh alarm session begins ringing).
+  void clearButtonTapped(String buttonId, {bool notify = false}) {
+    final removed = _tappedButtonIds.remove(buttonId);
+    if (removed && notify && !_isDisposed) {
+      notifyListeners();
+    }
+  }
+
   String get presetSearchQuery => _presetSearchQuery;
 
   /// Returns the zero-based indices into [draftEntries] matching
@@ -1192,6 +1227,8 @@ class PresetMessageController extends ChangeNotifier {
     _dailySchedule = const DailyAlarmSchedule();
     _osSchedulePermissionDenied = false;
     _isMarkdownSyncNowTapped = false;
+    _tappedButtonIds.clear();
+    _tappedExclusiveGroupButtons.clear();
     _statusIsWarning = false;
     _statusBanner =
         'Deleted scheduled alarm event and reset wake-up clock to default 07:00 (disarmed).';
@@ -1500,6 +1537,8 @@ class PresetMessageController extends ChangeNotifier {
     _dailySchedule = const DailyAlarmSchedule();
     _osSchedulePermissionDenied = false;
     _isMarkdownSyncNowTapped = false;
+    _tappedButtonIds.clear();
+    _tappedExclusiveGroupButtons.clear();
     _statusIsWarning = false;
     _statusBanner =
         'Cleared cached neural audio, stored API key, and local alarm settings.';

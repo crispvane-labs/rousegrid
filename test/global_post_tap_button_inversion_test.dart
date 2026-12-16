@@ -1,0 +1,214 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rousegrid/main.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/theme/rousegrid_monochrome_theme.dart';
+
+import 'preset_message_unit_test.dart';
+
+void main() {
+  group(
+    'Batch 3 Item 1 of 2 — Global Post-Tap Button Monochrome Inversion (Light & Dark Mode)',
+    () {
+      void expectInvertedForLightMode(ButtonStyleButton button) {
+        expect(
+          button.style!.backgroundColor!.resolve(const <WidgetState>{}),
+          RousegridMonochromeTheme.pureBlack,
+        );
+        expect(
+          button.style!.foregroundColor!.resolve(const <WidgetState>{}),
+          RousegridMonochromeTheme.pureWhite,
+        );
+      }
+
+      void expectInvertedForDarkMode(ButtonStyleButton button) {
+        expect(
+          button.style!.backgroundColor!.resolve(const <WidgetState>{}),
+          RousegridMonochromeTheme.pureWhite,
+        );
+        expect(
+          button.style!.foregroundColor!.resolve(const <WidgetState>{}),
+          RousegridMonochromeTheme.pureBlack,
+        );
+      }
+
+      testWidgets(
+        'tapping buttons across Homescreen, Edit Alarm, Settings, and Number Pad turns them to black background + white text in Light Mode and white background + black text in Dark Mode',
+        (WidgetTester tester) async {
+          tester.view.physicalSize = const Size(1344, 2992);
+          tester.view.devicePixelRatio = 2.625;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final bridge = FakeVoicePlatformBridge();
+          final ctrl = PresetMessageController(bridge: bridge);
+          await ctrl.initialize();
+          await ctrl.setThemeModeName('light');
+
+          await tester.pumpWidget(RousegridApp(controller: ctrl));
+          await tester.pumpAndSettle();
+
+          // 1. Homescreen button: Arm +1 Min (Quick Test)
+          final quickArmFinder = find.byKey(
+            const Key('quick_arm_next_minute_button'),
+          );
+          await tester.ensureVisible(quickArmFinder);
+          await tester.pumpAndSettle();
+
+          final idleQuickArm = tester.widget<ButtonStyleButton>(quickArmFinder);
+          expect(
+            idleQuickArm.style!.backgroundColor!.resolve(const <WidgetState>{}),
+            RousegridMonochromeTheme.pureWhite,
+          );
+          expect(
+            idleQuickArm.style!.foregroundColor!.resolve(const <WidgetState>{}),
+            RousegridMonochromeTheme.pureBlack,
+          );
+
+          await tester.tap(quickArmFinder);
+          await tester.pumpAndSettle();
+          expectInvertedForLightMode(
+            tester.widget<ButtonStyleButton>(quickArmFinder),
+          );
+
+          // Switch to Dark Mode -> dynamically turns white background + black text
+          await ctrl.setThemeModeName('dark');
+          await tester.pumpAndSettle();
+          expectInvertedForDarkMode(
+            tester.widget<ButtonStyleButton>(quickArmFinder),
+          );
+
+          // Switch back to Light Mode -> dynamically turns black background + white text
+          await ctrl.setThemeModeName('light');
+          await tester.pumpAndSettle();
+          expectInvertedForLightMode(
+            tester.widget<ButtonStyleButton>(quickArmFinder),
+          );
+
+          // 2. Open Edit Alarm -> verify Edit Alarm button, ActionChip, Add, and Save Preset Message
+          final editAlarmFinder = find.byKey(
+            const Key('pick_wake_up_time_button'),
+          );
+          await tester.ensureVisible(editAlarmFinder);
+          await tester.tap(editAlarmFinder);
+          await tester.pumpAndSettle();
+
+          final mandarinChipFinder = find.byKey(
+            const Key('preset_chip_mandarin'),
+          );
+          await tester.ensureVisible(mandarinChipFinder);
+          await tester.pumpAndSettle();
+
+          await tester.tap(mandarinChipFinder);
+          await tester.pumpAndSettle();
+
+          final ActionChip tappedChipLight = tester.widget<ActionChip>(
+            mandarinChipFinder,
+          );
+          expect(
+            tappedChipLight.color!.resolve(const <WidgetState>{}),
+            RousegridMonochromeTheme.pureBlack,
+          );
+          expect(
+            (tappedChipLight.label as Text).style?.color,
+            RousegridMonochromeTheme.pureWhite,
+          );
+
+          final savePresetFinder = find.byKey(const Key('save_preset_button'));
+          await tester.ensureVisible(savePresetFinder);
+          await tester.tap(savePresetFinder);
+          await tester.pumpAndSettle();
+          expectInvertedForLightMode(
+            tester.widget<ButtonStyleButton>(savePresetFinder),
+          );
+
+          // Flip to Dark Mode while Edit Alarm is open -> chip and Save Preset Message invert to white bg + black text
+          await ctrl.setThemeModeName('dark');
+          await tester.pumpAndSettle();
+          final ActionChip tappedChipDark = tester.widget<ActionChip>(
+            mandarinChipFinder,
+          );
+          expect(
+            tappedChipDark.color!.resolve(const <WidgetState>{}),
+            RousegridMonochromeTheme.pureWhite,
+          );
+          expect(
+            (tappedChipDark.label as Text).style?.color,
+            RousegridMonochromeTheme.pureBlack,
+          );
+          expectInvertedForDarkMode(
+            tester.widget<ButtonStyleButton>(savePresetFinder),
+          );
+
+          // Close Edit Alarm -> verify Edit Alarm button on Homescreen also stayed inverted in Dark Mode
+          final closeEditFinder = find.byKey(
+            const Key('close_edit_calendar_event_button'),
+          );
+          await tester.ensureVisible(closeEditFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(closeEditFinder);
+          await tester.pumpAndSettle();
+          expectInvertedForDarkMode(
+            tester.widget<ButtonStyleButton>(editAlarmFinder),
+          );
+
+          // 3. Open Settings -> Max Alert Time Limit -> Set Time Limit (Number Pad)
+          final settingsBtnFinder = find.byKey(
+            const Key('menu_bar_settings_button'),
+          );
+          await tester.ensureVisible(settingsBtnFinder);
+          await tester.tap(settingsBtnFinder);
+          await tester.pumpAndSettle();
+
+          final settingsScrollable = find.descendant(
+            of: find.byKey(const Key('rousegrid_unified_settings_screen')),
+            matching: find.byType(Scrollable),
+          );
+          final maxLimitSectionBtn = find.byKey(
+            const Key('settings_section_button_max_alert_time_limit'),
+          );
+          await tester.scrollUntilVisible(
+            maxLimitSectionBtn,
+            150,
+            scrollable: settingsScrollable,
+          );
+          await tester.ensureVisible(maxLimitSectionBtn);
+          await tester.tap(maxLimitSectionBtn);
+          await tester.pumpAndSettle();
+
+          final openNumPadFinder = find.byKey(
+            const Key('open_number_pad_button'),
+          );
+          await tester.ensureVisible(openNumPadFinder);
+          await tester.tap(openNumPadFinder);
+          await tester.pumpAndSettle();
+
+          // Tap digit '5' in Dark Mode -> white background + black text
+          final digit5Finder = find.byKey(const Key('numpad_key_5'));
+          await tester.tap(digit5Finder);
+          await tester.pumpAndSettle();
+          expectInvertedForDarkMode(
+            tester.widget<ButtonStyleButton>(digit5Finder),
+          );
+
+          // Switch to Light Mode while dialog is open -> black background + white text
+          await ctrl.setThemeModeName('light');
+          await tester.pumpAndSettle();
+          expectInvertedForLightMode(
+            tester.widget<ButtonStyleButton>(digit5Finder),
+          );
+
+          await tester.tap(find.byKey(const Key('numpad_cancel_button')));
+          await tester.pumpAndSettle();
+          expectInvertedForLightMode(
+            tester.widget<ButtonStyleButton>(openNumPadFinder),
+          );
+
+          ctrl.dispose();
+        },
+      );
+    },
+  );
+}

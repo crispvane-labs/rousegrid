@@ -32,6 +32,7 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
   late YearMonthValue _displayedMonth;
   late final DateTime _today;
   late final YearMonthValue _todayMonth;
+  final Set<String> _tappedDialogButtons = <String>{};
 
   static const List<String> _narrowWeekdayHeaders = <String>[
     'M',
@@ -58,11 +59,13 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
   Future<void> _openMonthJumpDialog() async {
     final textCtrl = TextEditingController();
     String? errorMsg;
+    final jumpTapped = <String>{};
     final jumped = await showDialog<YearMonthValue>(
       context: context,
       builder: (jumpCtx) {
         return StatefulBuilder(
           builder: (ctx, setJumpState) {
+            final isLight = Theme.of(ctx).brightness == Brightness.light;
             return AlertDialog(
               key: const Key('diemleaf_jump_to_month_dialog'),
               title: const Text('Jump to Month'),
@@ -96,7 +99,20 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton(
                     key: const Key('diemleaf_month_jump_cancel_button'),
-                    onPressed: () => Navigator.of(jumpCtx).pop(),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: jumpTapped.contains(
+                        'diemleaf_month_jump_cancel_button',
+                      ),
+                    ),
+                    onPressed: () {
+                      setJumpState(
+                        () => jumpTapped.add(
+                          'diemleaf_month_jump_cancel_button',
+                        ),
+                      );
+                      Navigator.of(jumpCtx).pop();
+                    },
                     child: const Text('Cancel'),
                   ),
                 ),
@@ -104,7 +120,18 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton(
                     key: const Key('diemleaf_month_time_travel_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: jumpTapped.contains(
+                        'diemleaf_month_time_travel_button',
+                      ),
+                    ),
                     onPressed: () {
+                      setJumpState(
+                        () => jumpTapped.add(
+                          'diemleaf_month_time_travel_button',
+                        ),
+                      );
                       final parsed = MonthYearJumpParser.parseMonthJump(
                         rawInput: textCtrl.text,
                         currentDisplayed: _displayedMonth,
@@ -137,11 +164,13 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
   Future<void> _openYearJumpDialog() async {
     final textCtrl = TextEditingController();
     String? errorMsg;
+    final jumpTapped = <String>{};
     final jumpedYear = await showDialog<int>(
       context: context,
       builder: (jumpCtx) {
         return StatefulBuilder(
           builder: (ctx, setJumpState) {
+            final isLight = Theme.of(ctx).brightness == Brightness.light;
             return AlertDialog(
               key: const Key('diemleaf_jump_to_year_dialog'),
               title: const Text('Jump to Year'),
@@ -175,7 +204,20 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton(
                     key: const Key('diemleaf_year_jump_cancel_button'),
-                    onPressed: () => Navigator.of(jumpCtx).pop(),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: jumpTapped.contains(
+                        'diemleaf_year_jump_cancel_button',
+                      ),
+                    ),
+                    onPressed: () {
+                      setJumpState(
+                        () => jumpTapped.add(
+                          'diemleaf_year_jump_cancel_button',
+                        ),
+                      );
+                      Navigator.of(jumpCtx).pop();
+                    },
                     child: const Text('Cancel'),
                   ),
                 ),
@@ -183,7 +225,18 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton(
                     key: const Key('diemleaf_year_time_travel_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: jumpTapped.contains(
+                        'diemleaf_year_time_travel_button',
+                      ),
+                    ),
                     onPressed: () {
+                      setJumpState(
+                        () => jumpTapped.add(
+                          'diemleaf_year_time_travel_button',
+                        ),
+                      );
                       final parsed = MonthYearJumpParser.parseYearJump(
                         rawInput: textCtrl.text,
                         currentDisplayedYear: _displayedMonth.year,
@@ -240,8 +293,17 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
           IconButton(
             key: const Key('diemleaf_prev_month_button'),
             tooltip: 'Previous month',
+            style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+              isLight: isLight,
+              isTapped: _tappedDialogButtons.contains(
+                'diemleaf_prev_month_button',
+              ),
+            ),
             onPressed: () {
-              setState(() => _displayedMonth = _displayedMonth.plusMonths(-1));
+              setState(() {
+                _tappedDialogButtons.add('diemleaf_prev_month_button');
+                _displayedMonth = _displayedMonth.plusMonths(-1);
+              });
             },
             icon: const Icon(Icons.chevron_left),
           ),
@@ -253,26 +315,48 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
               children: [
                 OutlinedButton(
                   key: const Key('diemleaf_date_picker_month_button'),
-                  style: OutlinedButton.styleFrom(
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped: _tappedDialogButtons.contains(
+                      'diemleaf_date_picker_month_button',
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 8,
                     ),
                     minimumSize: const Size(0, 40),
                   ),
-                  onPressed: _openMonthJumpDialog,
+                  onPressed: () {
+                    setState(
+                      () => _tappedDialogButtons.add(
+                        'diemleaf_date_picker_month_button',
+                      ),
+                    );
+                    _openMonthJumpDialog();
+                  },
                   child: Text(monthLabel),
                 ),
                 OutlinedButton(
                   key: const Key('diemleaf_date_picker_year_button'),
-                  style: OutlinedButton.styleFrom(
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped: _tappedDialogButtons.contains(
+                      'diemleaf_date_picker_year_button',
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 8,
                     ),
                     minimumSize: const Size(0, 40),
                   ),
-                  onPressed: _openYearJumpDialog,
+                  onPressed: () {
+                    setState(
+                      () => _tappedDialogButtons.add(
+                        'diemleaf_date_picker_year_button',
+                      ),
+                    );
+                    _openYearJumpDialog();
+                  },
                   child: Text(yearLabel),
                 ),
               ],
@@ -281,8 +365,17 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
           IconButton(
             key: const Key('diemleaf_next_month_button'),
             tooltip: 'Next month',
+            style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+              isLight: isLight,
+              isTapped: _tappedDialogButtons.contains(
+                'diemleaf_next_month_button',
+              ),
+            ),
             onPressed: () {
-              setState(() => _displayedMonth = _displayedMonth.plusMonths(1));
+              setState(() {
+                _tappedDialogButtons.add('diemleaf_next_month_button');
+                _displayedMonth = _displayedMonth.plusMonths(1);
+              });
             },
             icon: const Icon(Icons.chevron_right),
           ),
@@ -397,7 +490,20 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
           constraints: const BoxConstraints(minHeight: 48),
           child: OutlinedButton(
             key: const Key('diemleaf_date_picker_cancel_button'),
-            onPressed: () => Navigator.of(context).pop(),
+            style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+              isLight: isLight,
+              isTapped: _tappedDialogButtons.contains(
+                'diemleaf_date_picker_cancel_button',
+              ),
+            ),
+            onPressed: () {
+              setState(
+                () => _tappedDialogButtons.add(
+                  'diemleaf_date_picker_cancel_button',
+                ),
+              );
+              Navigator.of(context).pop();
+            },
             child: const Text('Cancel'),
           ),
         ),
@@ -438,6 +544,7 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
   bool _useNumberPad = false;
   late bool _isPm;
   String? _validationError;
+  final Set<String> _tappedTimeButtons = <String>{};
 
   late final TextEditingController _hourController;
   late final TextEditingController _minuteController;
@@ -861,7 +968,20 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                       tooltip: _useNumberPad
                           ? 'Switch back to clock dial'
                           : 'Open number pad to type hour and minutes',
-                      onPressed: () => _toggleInputMode(is24Hour),
+                      style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                        isLight: isLight,
+                        isTapped:
+                            _useNumberPad ||
+                            _tappedTimeButtons.contains(
+                              'diemleaf_set_time_toggle_mode_button',
+                            ),
+                      ),
+                      onPressed: () {
+                        _tappedTimeButtons.add(
+                          'diemleaf_set_time_toggle_mode_button',
+                        );
+                        _toggleInputMode(is24Hour);
+                      },
                       icon: Icon(
                         _useNumberPad
                             ? Icons.access_time
@@ -876,7 +996,20 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                         constraints: const BoxConstraints(minHeight: 48),
                         child: OutlinedButton(
                           key: const Key('diemleaf_set_time_cancel_button'),
-                          onPressed: () => Navigator.of(context).pop(),
+                          style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                            isLight: isLight,
+                            isTapped: _tappedTimeButtons.contains(
+                              'diemleaf_set_time_cancel_button',
+                            ),
+                          ),
+                          onPressed: () {
+                            setState(
+                              () => _tappedTimeButtons.add(
+                                'diemleaf_set_time_cancel_button',
+                              ),
+                            );
+                            Navigator.of(context).pop();
+                          },
                           child: const Text('Cancel'),
                         ),
                       ),
@@ -884,7 +1017,20 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                         constraints: const BoxConstraints(minHeight: 48),
                         child: OutlinedButton(
                           key: const Key('diemleaf_set_time_ok_button'),
-                          onPressed: () => _confirmSelection(is24Hour),
+                          style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                            isLight: isLight,
+                            isTapped: _tappedTimeButtons.contains(
+                              'diemleaf_set_time_ok_button',
+                            ),
+                          ),
+                          onPressed: () {
+                            setState(
+                              () => _tappedTimeButtons.add(
+                                'diemleaf_set_time_ok_button',
+                              ),
+                            );
+                            _confirmSelection(is24Hour);
+                          },
                           child: const Text('OK'),
                         ),
                       ),

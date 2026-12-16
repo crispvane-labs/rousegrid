@@ -90,6 +90,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     final nowRinging = _alarmController.isRinging;
     if (!_wasAlarmRinging && nowRinging) {
       RousegridKeyboardDismiss.hide();
+      widget.controller.clearButtonTapped('stop_alarm_button');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _alarmController.isRinging) {
           _stopAlarmFocusNode.requestFocus();
@@ -136,32 +137,52 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     final confirmed = await showDialog<bool>(
       context: hostContext,
       builder: (dialogContext) {
-        return AlertDialog(
-          key: const Key('confirm_clear_local_data_dialog'),
-          title: const Text('Clear Cached Audio & Reset Local Data?'),
-          content: const Text(
-            'This deletes any cached neural voice WAV files, removes any stored '
-            'API key from your device Keychain/Keystore, cancels armed daily '
-            'alarms, and restores Rousegrid’s default reminder settings.',
-          ),
-          actions: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: TextButton(
-                key: const Key('cancel_clear_local_data_button'),
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Cancel'),
+        String? tappedAction;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final isLight = Theme.of(ctx).brightness == Brightness.light;
+            return AlertDialog(
+              key: const Key('confirm_clear_local_data_dialog'),
+              title: const Text('Clear Cached Audio & Reset Local Data?'),
+              content: const Text(
+                'This deletes any cached neural voice WAV files, removes any stored '
+                'API key from your device Keychain/Keystore, cancels armed daily '
+                'alarms, and restores Rousegrid’s default reminder settings.',
               ),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: FilledButton(
-                key: const Key('confirm_clear_local_data_button'),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Clear & Reset'),
-              ),
-            ),
-          ],
+              actions: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: TextButton(
+                    key: const Key('cancel_clear_local_data_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: tappedAction == 'cancel',
+                    ),
+                    onPressed: () {
+                      setDialogState(() => tappedAction = 'cancel');
+                      Navigator.of(dialogContext).pop(false);
+                    },
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: FilledButton(
+                    key: const Key('confirm_clear_local_data_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: tappedAction == 'confirm',
+                    ),
+                    onPressed: () {
+                      setDialogState(() => tappedAction = 'confirm');
+                      Navigator.of(dialogContext).pop(true);
+                    },
+                    child: const Text('Clear & Reset'),
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -210,6 +231,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     bool isRinging,
   ) {
     final sync = ctrl.markdownSyncStatus;
+    final isLight = theme.brightness == Brightness.light;
     return Card(
       key: const Key('markdown_live_sync_card'),
       elevation: 0,
@@ -283,9 +305,18 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton.icon(
                     key: const Key('markdown_choose_folder_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: ctrl.isButtonTapped(
+                        'markdown_choose_folder_button',
+                      ),
+                    ),
                     onPressed: isRinging
                         ? null
                         : () {
+                            ctrl.markButtonTapped(
+                              'markdown_choose_folder_button',
+                            );
                             ctrl.chooseMarkdownSyncFolder();
                           },
                     icon: const Icon(
@@ -300,9 +331,18 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('markdown_reset_folder_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: ctrl.isButtonTapped(
+                          'markdown_reset_folder_button',
+                        ),
+                      ),
                       onPressed: isRinging
                           ? null
                           : () {
+                              ctrl.markButtonTapped(
+                                'markdown_reset_folder_button',
+                              );
                               ctrl.resetMarkdownSyncFolderToDefault();
                             },
                       icon: const Icon(Icons.restore_outlined, size: 18),
@@ -351,6 +391,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
           builder: (context, _) {
             final dialogTheme = Theme.of(context);
             final dialogScheme = dialogTheme.colorScheme;
+            final dialogIsLight = dialogTheme.brightness == Brightness.light;
             final tzInfo = widget.controller.deviceTimeZoneInfo;
             return AlertDialog(
               key: const Key('region_timezone_dst_sync_dialog'),
@@ -375,7 +416,16 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton.icon(
                     key: const Key('sync_timezone_dst_now_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: dialogIsLight,
+                      isTapped: widget.controller.isButtonTapped(
+                        'sync_timezone_dst_now_button',
+                      ),
+                    ),
                     onPressed: () {
+                      widget.controller.markButtonTapped(
+                        'sync_timezone_dst_now_button',
+                      );
                       widget.controller.syncRegionTimeZoneAndDstNow();
                     },
                     icon: const Icon(Icons.sync, size: 18),
@@ -386,7 +436,18 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   constraints: const BoxConstraints(minHeight: 48),
                   child: FilledButton(
                     key: const Key('close_timezone_dst_dialog_button'),
-                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: dialogIsLight,
+                      isTapped: widget.controller.isButtonTapped(
+                        'close_timezone_dst_dialog_button',
+                      ),
+                    ),
+                    onPressed: () {
+                      widget.controller.markButtonTapped(
+                        'close_timezone_dst_dialog_button',
+                      );
+                      Navigator.of(dialogContext).pop();
+                    },
                     child: const Text('Close'),
                   ),
                 ),
@@ -516,41 +577,55 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   key: const Key('stop_alarm_button'),
                   focusNode: _stopAlarmFocusNode,
                   autofocus: true,
-                  style: ButtonStyle(
-                    backgroundColor: WidgetStatePropertyAll<Color>(
-                      colorScheme.error,
-                    ),
-                    foregroundColor: WidgetStatePropertyAll<Color>(
-                      colorScheme.onError,
-                    ),
-                    iconColor: WidgetStatePropertyAll<Color>(
-                      colorScheme.onError,
-                    ),
-                    side: WidgetStateProperty.resolveWith<BorderSide>((states) {
-                      if (states.contains(WidgetState.pressed) ||
-                          states.contains(WidgetState.focused)) {
-                        return BorderSide(
-                          color: colorScheme.onSurface,
-                          width: 2.0,
-                        );
-                      }
-                      return BorderSide(
-                        color: colorScheme.outline,
-                        width: 1.5,
-                      );
-                    }),
-                    shape: WidgetStatePropertyAll<OutlinedBorder>(
-                      RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    textStyle: WidgetStatePropertyAll<TextStyle?>(
-                      theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
+                  style: ctrl.isButtonTapped('stop_alarm_button')
+                      ? RousegridMonochromeTheme.tappedAwareButtonStyle(
+                          isLight: theme.brightness == Brightness.light,
+                          isTapped: true,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          textStyle: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      : ButtonStyle(
+                          backgroundColor: WidgetStatePropertyAll<Color>(
+                            colorScheme.error,
+                          ),
+                          foregroundColor: WidgetStatePropertyAll<Color>(
+                            colorScheme.onError,
+                          ),
+                          iconColor: WidgetStatePropertyAll<Color>(
+                            colorScheme.onError,
+                          ),
+                          side: WidgetStateProperty.resolveWith<BorderSide>((
+                            states,
+                          ) {
+                            if (states.contains(WidgetState.pressed) ||
+                                states.contains(WidgetState.focused)) {
+                              return BorderSide(
+                                color: colorScheme.onSurface,
+                                width: 2.0,
+                              );
+                            }
+                            return BorderSide(
+                              color: colorScheme.outline,
+                              width: 1.5,
+                            );
+                          }),
+                          shape: WidgetStatePropertyAll<OutlinedBorder>(
+                            RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          textStyle: WidgetStatePropertyAll<TextStyle?>(
+                            theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                   onPressed: () {
+                    ctrl.markButtonTapped('stop_alarm_button');
                     alarm.stopAlarm();
                   },
                   icon: const Icon(Icons.stop_circle, size: 28),
@@ -644,9 +719,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
               constraints: const BoxConstraints(minHeight: 56),
               child: FilledButton.icon(
                 key: const Key('trigger_alarm_button'),
+                style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                  isLight: theme.brightness == Brightness.light,
+                  isTapped: ctrl.isButtonTapped('trigger_alarm_button'),
+                ),
                 onPressed: ctrl.isBusy
                     ? null
                     : () async {
+                        ctrl.markButtonTapped('trigger_alarm_button');
                         RousegridKeyboardDismiss.hide(context);
                         // Save valid draft edits first if user typed without hitting Save;
                         // if draft is invalid, surface validation right on the alarm banner.
@@ -701,6 +781,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     final alarm = _alarmController;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isLight = theme.brightness == Brightness.light;
+    final settingsTapped = ctrl.isButtonTapped('menu_bar_settings_button');
+    final tzBadgeTapped = ctrl.isButtonTapped('scheduled_timezone_badge');
 
     return Scaffold(
       appBar: AppBar(
@@ -712,17 +795,26 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: Semantics(
               button: true,
+              selected: settingsTapped,
               label: 'Settings',
               child: Material(
-                color: colorScheme.surface,
+                color: settingsTapped
+                    ? colorScheme.onSurface
+                    : colorScheme.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: colorScheme.outline, width: 1.0),
+                  side: BorderSide(
+                    color: settingsTapped
+                        ? colorScheme.surface
+                        : colorScheme.outline,
+                    width: settingsTapped ? 1.5 : 1.0,
+                  ),
                 ),
                 child: InkWell(
                   key: const Key('menu_bar_settings_button'),
                   borderRadius: BorderRadius.circular(10),
                   onTap: () async {
+                    ctrl.markButtonTapped('menu_bar_settings_button');
                     RousegridKeyboardDismiss.hide(context);
                     await openRousegridSettingsScreen(
                       context: context,
@@ -748,7 +840,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                         child: Text(
                           'Settings',
                           style: theme.textTheme.labelLarge?.copyWith(
-                            color: colorScheme.onSurface,
+                            color: settingsTapped
+                                ? colorScheme.surface
+                                : colorScheme.onSurface,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -927,13 +1021,19 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               );
                               final timezoneBadge = Semantics(
                                 button: true,
+                                selected: tzBadgeTapped,
                                 label:
                                     'Active alarm time zone: '
                                     '${ctrl.deviceTimeZoneInfo.compactBadgeLabel}. '
                                     'Tap for Region, Time Zone & Daylight Saving Sync.',
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(8),
-                                  onTap: _showRegionTimeZoneDstSyncDialog,
+                                  onTap: () {
+                                    ctrl.markButtonTapped(
+                                      'scheduled_timezone_badge',
+                                    );
+                                    _showRegionTimeZoneDstSyncDialog();
+                                  },
                                   child: Container(
                                     key: const Key('scheduled_timezone_badge'),
                                     padding: const EdgeInsets.symmetric(
@@ -941,11 +1041,15 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                       vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: colorScheme.surface,
+                                      color: tzBadgeTapped
+                                          ? colorScheme.onSurface
+                                          : colorScheme.surface,
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
-                                        color: colorScheme.outline,
-                                        width: 1.0,
+                                        color: tzBadgeTapped
+                                            ? colorScheme.surface
+                                            : colorScheme.outline,
+                                        width: tzBadgeTapped ? 1.5 : 1.0,
                                       ),
                                     ),
                                     child: Row(
@@ -954,7 +1058,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                         Icon(
                                           Icons.public,
                                           size: 14,
-                                          color: colorScheme.onSurface,
+                                          color: tzBadgeTapped
+                                              ? colorScheme.surface
+                                              : colorScheme.onSurface,
                                         ),
                                         const SizedBox(width: 5),
                                         Flexible(
@@ -967,7 +1073,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                             ),
                                             style: theme.textTheme.labelMedium
                                                 ?.copyWith(
-                                                  color: colorScheme.onSurface,
+                                                  color: tzBadgeTapped
+                                                      ? colorScheme.surface
+                                                      : colorScheme.onSurface,
                                                   fontWeight: FontWeight.w700,
                                                 ),
                                           ),
@@ -1087,9 +1195,19 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   key: const Key(
                                     'open_alarm_permission_settings_button',
                                   ),
+                                  style:
+                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                        isLight: isLight,
+                                        isTapped: ctrl.isButtonTapped(
+                                          'open_alarm_permission_settings_button',
+                                        ),
+                                      ),
                                   onPressed: alarm.isRinging
                                       ? null
                                       : () {
+                                          ctrl.markButtonTapped(
+                                            'open_alarm_permission_settings_button',
+                                          );
                                           ctrl.openOsAlarmPermissionSettings();
                                         },
                                   icon: const Icon(Icons.open_in_new, size: 18),
@@ -1111,9 +1229,21 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 ),
                                 child: OutlinedButton.icon(
                                   key: const Key('pick_wake_up_time_button'),
+                                  style:
+                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                        isLight: isLight,
+                                        isTapped: ctrl.isButtonTapped(
+                                          'pick_wake_up_time_button',
+                                        ),
+                                      ),
                                   onPressed: alarm.isRinging
                                       ? null
-                                      : _openEditCalendarEventAlarmSheet,
+                                      : () {
+                                          ctrl.markButtonTapped(
+                                            'pick_wake_up_time_button',
+                                          );
+                                          _openEditCalendarEventAlarmSheet();
+                                        },
                                   icon: const Icon(Icons.edit_calendar_outlined),
                                   label: const Text('Edit Alarm'),
                                 ),
@@ -1124,9 +1254,19 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 ),
                                 child: FilledButton.tonalIcon(
                                   key: const Key('quick_arm_next_minute_button'),
+                                  style:
+                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                        isLight: isLight,
+                                        isTapped: ctrl.isButtonTapped(
+                                          'quick_arm_next_minute_button',
+                                        ),
+                                      ),
                                   onPressed: alarm.isRinging
                                       ? null
                                       : () {
+                                          ctrl.markButtonTapped(
+                                            'quick_arm_next_minute_button',
+                                          );
                                           final nextMin = DateTime.now().add(
                                             const Duration(minutes: 1),
                                           );
@@ -1386,9 +1526,21 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   key: const Key(
                                     'clear_cached_audio_inline_button',
                                   ),
+                                  style:
+                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                        isLight: isLight,
+                                        isTapped: ctrl.isButtonTapped(
+                                          'clear_cached_audio_inline_button',
+                                        ),
+                                      ),
                                   onPressed: alarm.isRinging
                                       ? null
-                                      : _confirmAndClearLocalData,
+                                      : () {
+                                          ctrl.markButtonTapped(
+                                            'clear_cached_audio_inline_button',
+                                          );
+                                          _confirmAndClearLocalData();
+                                        },
                                   icon: const Icon(Icons.delete_sweep_outlined),
                                   label: const Text(
                                     'Clear Cached Audio & Reset Local Data',

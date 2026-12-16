@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../search/boolean_query_engine.dart';
 import '../../theme/keyboard_dismiss_helper.dart';
+import '../../theme/rousegrid_monochrome_theme.dart';
 import 'help_topics_repository.dart';
 
 Future<void> showRousegridHelpDialog({
@@ -39,6 +40,8 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
   String _query = '';
   late bool _showOperators;
   String? _focusedTopicId;
+  final Set<String> _tappedHelpButtons = <String>{};
+  String? _activeHelpOperatorChipKey;
 
   static const List<MapEntry<String, String>> _operatorInsertChips = [
     MapEntry('AND', ' AND '),
@@ -86,6 +89,7 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
     final colorScheme = theme.colorScheme;
     final platformTopics = HelpTopicsRepository.entriesForPlatform(
       theme.platform,
@@ -140,8 +144,19 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                     child: IconButton(
                       key: const Key('close_help_dialog_button'),
                       tooltip: 'Close Help',
+                      style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                        isLight: isLight,
+                        isTapped: _tappedHelpButtons.contains(
+                          'close_help_dialog_button',
+                        ),
+                      ),
                       icon: const Icon(Icons.close),
                       onPressed: () {
+                        setState(
+                          () => _tappedHelpButtons.add(
+                            'close_help_dialog_button',
+                          ),
+                        );
                         RousegridKeyboardDismiss.hide(context);
                         Navigator.of(context).pop();
                       },
@@ -171,9 +186,19 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                       ? IconButton(
                           key: const Key('clear_help_search_button'),
                           tooltip: 'Clear search query',
+                          style:
+                              RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                                isLight: isLight,
+                                isTapped: _tappedHelpButtons.contains(
+                                  'clear_help_search_button',
+                                ),
+                              ),
                           icon: const Icon(Icons.clear),
                           onPressed: () {
                             setState(() {
+                              _tappedHelpButtons.add(
+                                'clear_help_search_button',
+                              );
                               _query = '';
                               _searchController.clear();
                             });
@@ -182,11 +207,23 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                       : IconButton(
                           key: const Key('toggle_operator_bar_button'),
                           tooltip: 'Toggle Insert Search Operator chips',
+                          style:
+                              RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                                isLight: isLight,
+                                isTapped:
+                                    _showOperators ||
+                                    _tappedHelpButtons.contains(
+                                      'toggle_operator_bar_button',
+                                    ),
+                              ),
                           icon: Icon(
                             _showOperators ? Icons.expand_less : Icons.tune,
                           ),
                           onPressed: () {
                             setState(() {
+                              _tappedHelpButtons.add(
+                                'toggle_operator_bar_button',
+                              );
                               _showOperators = !_showOperators;
                             });
                           },
@@ -210,11 +247,17 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                             runSpacing: 6,
                             children: [
                               for (final chip in _operatorInsertChips)
-                                ActionChip(
-                                  key: Key('insert_operator_chip_${chip.key}'),
-                                  label: Text(chip.key),
-                                  onPressed: () =>
-                                      _insertOperatorSnippet(chip.value),
+                                MonochromeTrackableActionChip(
+                                  chipKey: Key(
+                                    'insert_operator_chip_${chip.key}',
+                                  ),
+                                  label: chip.key,
+                                  isTapped:
+                                      _activeHelpOperatorChipKey == chip.key,
+                                  onPressed: () {
+                                    _activeHelpOperatorChipKey = chip.key;
+                                    _insertOperatorSnippet(chip.value);
+                                  },
                                 ),
                             ],
                           ),

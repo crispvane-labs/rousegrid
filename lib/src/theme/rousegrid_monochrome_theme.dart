@@ -456,19 +456,23 @@ class RousegridMonochromeTheme {
     );
   }
 
-  /// Builds the dynamic monochrome [ButtonStyle] for `'Markdown Notes Folder & Live Sync'`
-  /// `'Sync Now'` buttons:
-  /// - When tapped/active (`isTappedActive == true`) or pressed:
-  ///   - **Light Mode:** `#000000` black background, `#FFFFFF` white `1.5` px button outline, `#FFFFFF` white text & icon.
-  ///   - **Dark Mode:** `#FFFFFF` white background, `#000000` black `1.5` px button outline, `#000000` black text & icon.
+  /// Builds a dynamic monochrome [ButtonStyle] for any action button across
+  /// Rousegrid (`FilledButton`, `OutlinedButton`, `TextButton`, `ElevatedButton`):
+  /// - When tapped (`isTapped == true`) or pressed:
+  ///   - **Light Mode:** `#000000` black background, `#FFFFFF` white text & icon, `#FFFFFF` `1.5` px button outline.
+  ///   - **Dark Mode:** `#FFFFFF` white background, `#000000` black text & icon, `#000000` `1.5` px button outline.
   /// - Dynamically updates across live Light/Dark mode transitions.
-  static ButtonStyle markdownSyncNowButtonStyle({
+  static ButtonStyle tappedAwareButtonStyle({
     required bool isLight,
-    required bool isTappedActive,
+    required bool isTapped,
+    EdgeInsetsGeometry? padding,
+    Size? minimumSize,
+    OutlinedBorder? shape,
+    TextStyle? textStyle,
   }) {
     Set<WidgetState> withActive(Set<WidgetState> states) => <WidgetState>{
       ...states,
-      if (isTappedActive) WidgetState.selected,
+      if (isTapped) WidgetState.selected,
     };
 
     return ButtonStyle(
@@ -476,9 +480,17 @@ class RousegridMonochromeTheme {
       shadowColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
       surfaceTintColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
       overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
-      minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
+      padding: padding != null
+          ? WidgetStatePropertyAll<EdgeInsetsGeometry>(padding)
+          : null,
+      minimumSize: WidgetStatePropertyAll<Size>(
+        minimumSize ?? const Size(48, 48),
+      ),
+      textStyle: textStyle != null
+          ? WidgetStatePropertyAll<TextStyle?>(textStyle)
+          : null,
       shape: WidgetStatePropertyAll<OutlinedBorder>(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       backgroundColor: WidgetStateProperty.resolveWith<Color>(
         (states) => resolveDynamicButtonContainer(
@@ -504,6 +516,135 @@ class RousegridMonochromeTheme {
           states: withActive(states),
         ),
       ),
+    );
+  }
+
+  /// Builds a dynamic monochrome [ButtonStyle] for [IconButton] widgets so
+  /// tapping an icon button turns it to black background + white icon in Light
+  /// Mode and white background + black icon in Dark Mode.
+  static ButtonStyle tappedAwareIconButtonStyle({
+    required bool isLight,
+    required bool isTapped,
+  }) {
+    final bg = isLight ? pureWhite : pureBlack;
+    final fg = isLight ? pureBlack : pureWhite;
+    Set<WidgetState> withActive(Set<WidgetState> states) => <WidgetState>{
+      ...states,
+      if (isTapped) WidgetState.selected,
+    };
+
+    return ButtonStyle(
+      overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+      backgroundColor: WidgetStateProperty.resolveWith<Color>(
+        (states) => resolveDynamicButtonContainer(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith<Color>(
+        (states) => resolveDynamicButtonForeground(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      iconColor: WidgetStateProperty.resolveWith<Color>(
+        (states) => resolveDynamicButtonForeground(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      side: WidgetStateProperty.resolveWith<BorderSide>((states) {
+        final merged = withActive(states);
+        if (merged.contains(WidgetState.pressed) ||
+            merged.contains(WidgetState.selected)) {
+          return BorderSide(color: bg, width: 1.5);
+        }
+        if (merged.contains(WidgetState.focused)) {
+          return BorderSide(color: fg, width: 1.5);
+        }
+        return BorderSide.none;
+      }),
+      shape: WidgetStatePropertyAll<OutlinedBorder>(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  /// Builds the dynamic monochrome [ButtonStyle] for `'Markdown Notes Folder & Live Sync'`
+  /// `'Sync Now'` buttons.
+  static ButtonStyle markdownSyncNowButtonStyle({
+    required bool isLight,
+    required bool isTappedActive,
+  }) {
+    return tappedAwareButtonStyle(
+      isLight: isLight,
+      isTapped: isTappedActive,
+    );
+  }
+}
+
+/// Reusable pure Black & White [ActionChip] that turns to `#000000` background
+/// with `#FFFFFF` text/icon in Light Mode and `#FFFFFF` background with
+/// `#000000` text/icon in Dark Mode after being tapped.
+class MonochromeTrackableActionChip extends StatelessWidget {
+  const MonochromeTrackableActionChip({
+    super.key,
+    required this.chipKey,
+    required this.label,
+    required this.isTapped,
+    required this.onPressed,
+    this.avatarIcon,
+    this.tooltip,
+  });
+
+  final Key chipKey;
+  final String label;
+  final bool isTapped;
+  final VoidCallback? onPressed;
+  final IconData? avatarIcon;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    Set<WidgetState> withActive(Set<WidgetState> states) => <WidgetState>{
+      ...states,
+      if (isTapped) WidgetState.selected,
+    };
+    final activeFg = RousegridMonochromeTheme.resolveDynamicButtonForeground(
+      isLight: isLight,
+      states: <WidgetState>{
+        if (isTapped) WidgetState.selected,
+        if (onPressed == null) WidgetState.disabled,
+      },
+    );
+
+    return ActionChip(
+      key: chipKey,
+      tooltip: tooltip,
+      avatar: avatarIcon != null
+          ? Icon(avatarIcon, size: 18, color: activeFg)
+          : null,
+      label: Text(
+        label,
+        style: TextStyle(
+          color: activeFg,
+          fontWeight: isTapped ? FontWeight.w700 : FontWeight.w600,
+        ),
+      ),
+      color: WidgetStateProperty.resolveWith<Color>(
+        (states) => RousegridMonochromeTheme.resolveDynamicButtonContainer(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => RousegridMonochromeTheme.resolveDynamicButtonSide(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      onPressed: onPressed,
     );
   }
 }

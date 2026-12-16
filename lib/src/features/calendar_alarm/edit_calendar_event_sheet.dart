@@ -172,6 +172,25 @@ class _DiemleafCalendarEventEditorSheetState
   late final TextEditingController _presetSearchController;
   bool _showPresetSearchOperators = false;
   bool _archivedPresetsExpanded = false;
+  final Set<String> _tappedSheetButtons = <String>{};
+  final Map<String, String> _tappedSheetGroups = <String, String>{};
+
+  bool _isSheetButtonTapped(String id) =>
+      _tappedSheetButtons.contains(id) ||
+      widget.presetController.isButtonTapped(id);
+
+  void _markSheetButtonTapped(String id, {String? exclusiveGroup}) {
+    setState(() {
+      if (exclusiveGroup != null) {
+        final prev = _tappedSheetGroups[exclusiveGroup];
+        if (prev != null && prev != id) {
+          _tappedSheetButtons.remove(prev);
+        }
+        _tappedSheetGroups[exclusiveGroup] = id;
+      }
+      _tappedSheetButtons.add(id);
+    });
+  }
 
   static const List<MapEntry<String, String>> _presetOperatorChips = [
     MapEntry('AND', ' AND '),
@@ -412,6 +431,7 @@ class _DiemleafCalendarEventEditorSheetState
       if (devZone.isNotEmpty) devZone,
       ..._commonIanaZones,
     }.toList()..sort();
+    final dialogTapped = <String>{};
 
     await showDialog<void>(
       context: context,
@@ -439,7 +459,18 @@ class _DiemleafCalendarEventEditorSheetState
                       constraints: const BoxConstraints(minHeight: 48),
                       child: OutlinedButton(
                         key: const Key('diemleaf_sync_device_zone_button'),
+                        style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                          isLight: isLight,
+                          isTapped: dialogTapped.contains(
+                            'diemleaf_sync_device_zone_button',
+                          ),
+                        ),
                         onPressed: () {
+                          setDialogState(
+                            () => dialogTapped.add(
+                              'diemleaf_sync_device_zone_button',
+                            ),
+                          );
                           setState(() => _selectedZoneId = null);
                           Navigator.of(dialogCtx).pop();
                         },
@@ -517,7 +548,19 @@ class _DiemleafCalendarEventEditorSheetState
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton(
-                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                    key: const Key('diemleaf_zone_close_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: dialogTapped.contains(
+                        'diemleaf_zone_close_button',
+                      ),
+                    ),
+                    onPressed: () {
+                      setDialogState(
+                        () => dialogTapped.add('diemleaf_zone_close_button'),
+                      );
+                      Navigator.of(dialogCtx).pop();
+                    },
                     child: const Text('Close'),
                   ),
                 ),
@@ -729,7 +772,16 @@ class _DiemleafCalendarEventEditorSheetState
                   child: IconButton(
                     key: const Key('close_edit_calendar_event_button'),
                     tooltip: 'Close editor',
+                    style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                      isLight: isLight,
+                      isTapped: _isSheetButtonTapped(
+                        'close_edit_calendar_event_button',
+                      ),
+                    ),
                     onPressed: () {
+                      _markSheetButtonTapped(
+                        'close_edit_calendar_event_button',
+                      );
                       RousegridKeyboardDismiss.hide(context);
                       Navigator.of(context).pop();
                     },
@@ -747,9 +799,18 @@ class _DiemleafCalendarEventEditorSheetState
                 constraints: const BoxConstraints(minHeight: 48),
                 child: OutlinedButton(
                   key: const Key('calendar_event_pinned_button'),
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped:
+                        _isPinned ||
+                        _isSheetButtonTapped('calendar_event_pinned_button'),
+                  ),
                   onPressed: () {
                     RousegridKeyboardDismiss.hide(context);
-                    setState(() => _isPinned = !_isPinned);
+                    setState(() {
+                      _tappedSheetButtons.add('calendar_event_pinned_button');
+                      _isPinned = !_isPinned;
+                    });
                   },
                   child: _isPinned
                       ? Semantics(
@@ -799,7 +860,16 @@ class _DiemleafCalendarEventEditorSheetState
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('calendar_event_start_date_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _isSheetButtonTapped(
+                          'calendar_event_start_date_button',
+                        ),
+                      ),
                       onPressed: () async {
+                        _markSheetButtonTapped(
+                          'calendar_event_start_date_button',
+                        );
                         RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafDatePickerDialog(
                           context: context,
@@ -829,7 +899,16 @@ class _DiemleafCalendarEventEditorSheetState
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('calendar_event_start_time_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _isSheetButtonTapped(
+                          'calendar_event_start_time_button',
+                        ),
+                      ),
                       onPressed: () async {
+                        _markSheetButtonTapped(
+                          'calendar_event_start_time_button',
+                        );
                         RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafSetTimeDialog(
                           context: context,
@@ -890,7 +969,17 @@ class _DiemleafCalendarEventEditorSheetState
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('calendar_event_end_date_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _isSheetButtonTapped(
+                          'calendar_event_end_date_button',
+                        ),
+                      ),
                       onPressed: () async {
+                        _markSheetButtonTapped(
+                          'calendar_event_end_date_button',
+                        );
+                        RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafDatePickerDialog(
                           context: context,
                           initialDate: _endDate,
@@ -916,7 +1005,17 @@ class _DiemleafCalendarEventEditorSheetState
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('calendar_event_end_time_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _isSheetButtonTapped(
+                          'calendar_event_end_time_button',
+                        ),
+                      ),
                       onPressed: () async {
+                        _markSheetButtonTapped(
+                          'calendar_event_end_time_button',
+                        );
+                        RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafSetTimeDialog(
                           context: context,
                           initialTime: _endTime,
@@ -952,7 +1051,16 @@ class _DiemleafCalendarEventEditorSheetState
               constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton(
                 key: const Key('calendar_event_timezone_button'),
-                onPressed: _openZonePickerDialog,
+                style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                  isLight: isLight,
+                  isTapped: _isSheetButtonTapped(
+                    'calendar_event_timezone_button',
+                  ),
+                ),
+                onPressed: () {
+                  _markSheetButtonTapped('calendar_event_timezone_button');
+                  _openZonePickerDialog();
+                },
                 child: Row(
                   children: [
                     const Icon(Icons.public, size: 18),
@@ -1315,7 +1423,17 @@ class _DiemleafCalendarEventEditorSheetState
                               key: const Key(
                                 'calendar_event_ends_on_date_button',
                               ),
+                              style:
+                                  RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                    isLight: isLight,
+                                    isTapped: _isSheetButtonTapped(
+                                      'calendar_event_ends_on_date_button',
+                                    ),
+                                  ),
                               onPressed: () async {
+                                _markSheetButtonTapped(
+                                  'calendar_event_ends_on_date_button',
+                                );
                                 setState(
                                   () => _endMode = AlarmRepeatEndMode.onDate,
                                 );
@@ -1499,7 +1617,16 @@ class _DiemleafCalendarEventEditorSheetState
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton(
                     key: const Key('calendar_event_add_tag_button'),
-                    onPressed: _addTagFromInput,
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: _isSheetButtonTapped(
+                        'calendar_event_add_tag_button',
+                      ),
+                    ),
+                    onPressed: () {
+                      _markSheetButtonTapped('calendar_event_add_tag_button');
+                      _addTagFromInput();
+                    },
                     child: const Text('Add'),
                   ),
                 ),
@@ -1550,62 +1677,92 @@ class _DiemleafCalendarEventEditorSheetState
             Row(
               children: [
                 Expanded(
-                  child: PopupMenuButton<String>(
-                    key: const Key('calendar_event_delete_button'),
-                    onSelected: (val) {
-                      if (val == 'confirm_delete') {
-                        RousegridKeyboardDismiss.hide(context);
-                        Navigator.of(context).pop(
-                          const CalendarEventAlarmEditResult(deleted: true),
-                        );
-                      }
-                    },
-                    itemBuilder: (ctx) => <PopupMenuEntry<String>>[
-                      PopupMenuItem<String>(
-                        key: const Key('calendar_event_confirm_delete_item'),
-                        value: 'confirm_delete',
-                        child: Text(
-                          'Confirm Deletion',
-                          style: TextStyle(
-                            color: colorScheme.error,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  child: Builder(
+                    builder: (context) {
+                      final isDeleteTapped = _isSheetButtonTapped(
+                        'calendar_event_delete_button',
+                      );
+                      final deleteStates = <WidgetState>{
+                        if (isDeleteTapped) WidgetState.selected,
+                      };
+                      final deleteBg =
+                          RousegridMonochromeTheme.resolveDynamicButtonContainer(
+                            isLight: isLight,
+                            states: deleteStates,
+                          );
+                      final deleteFg =
+                          RousegridMonochromeTheme.resolveDynamicButtonForeground(
+                            isLight: isLight,
+                            states: deleteStates,
+                          );
+                      final deleteSide =
+                          RousegridMonochromeTheme.resolveDynamicButtonSide(
+                            isLight: isLight,
+                            states: deleteStates,
+                          );
+                      return PopupMenuButton<String>(
+                        key: const Key('calendar_event_delete_button'),
+                        onOpened: () => _markSheetButtonTapped(
+                          'calendar_event_delete_button',
                         ),
-                      ),
-                    ],
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 50),
-                      child: Container(
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: colorScheme.outline,
-                            width: 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.delete_outline,
-                              size: 20,
-                              color: colorScheme.onSurface,
+                        onSelected: (val) {
+                          _markSheetButtonTapped(
+                            'calendar_event_delete_button',
+                          );
+                          if (val == 'confirm_delete') {
+                            RousegridKeyboardDismiss.hide(context);
+                            Navigator.of(context).pop(
+                              const CalendarEventAlarmEditResult(deleted: true),
+                            );
+                          }
+                        },
+                        itemBuilder: (ctx) => <PopupMenuEntry<String>>[
+                          PopupMenuItem<String>(
+                            key: const Key(
+                              'calendar_event_confirm_delete_item',
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Delete',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: colorScheme.onSurface,
+                            value: 'confirm_delete',
+                            child: Text(
+                              'Confirm Deletion',
+                              style: TextStyle(
+                                color: colorScheme.error,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ],
+                          ),
+                        ],
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 50),
+                          child: Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: deleteBg,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.fromBorderSide(deleteSide),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.delete_outline,
+                                  size: 20,
+                                  color: deleteFg,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Delete',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: deleteFg,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1614,7 +1771,17 @@ class _DiemleafCalendarEventEditorSheetState
                     constraints: const BoxConstraints(minHeight: 50),
                     child: OutlinedButton(
                       key: const Key('calendar_event_save_button'),
-                      onPressed: _handleSave,
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _isSheetButtonTapped(
+                          'calendar_event_save_button',
+                        ),
+                        minimumSize: const Size(48, 50),
+                      ),
+                      onPressed: () {
+                        _markSheetButtonTapped('calendar_event_save_button');
+                        _handleSave();
+                      },
                       child: const Text('Save'),
                     ),
                   ),
@@ -1683,6 +1850,8 @@ class _DiemleafCalendarEventEditorSheetState
         _archivedPresetsExpanded ||
         (hasActiveSearch && visibleArchivedIndices.isNotEmpty);
 
+    final isLight = theme.brightness == Brightness.light;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1703,34 +1872,49 @@ class _DiemleafCalendarEventEditorSheetState
           spacing: 10,
           runSpacing: 8,
           children: [
-            ActionChip(
-              key: const Key('preset_chip_english'),
+            MonochromeTrackableActionChip(
+              chipKey: const Key('preset_chip_english'),
               tooltip: 'Load English morning coffee reminder example',
-              avatar: const Icon(Icons.record_voice_over, size: 18),
-              label: const Text('English Coffee Reminder'),
+              avatarIcon: Icons.record_voice_over,
+              label: 'English Coffee Reminder',
+              isTapped: _isSheetButtonTapped('preset_chip_english'),
               onPressed: () {
+                _markSheetButtonTapped(
+                  'preset_chip_english',
+                  exclusiveGroup: 'quick_preset_chips',
+                );
                 ctrl.applyExamplePreset(
                   PresetMessageModel.defaultEnglishCoffeeMessage,
                 );
               },
             ),
-            ActionChip(
-              key: const Key('preset_chip_mandarin'),
+            MonochromeTrackableActionChip(
+              chipKey: const Key('preset_chip_mandarin'),
               tooltip: 'Load Mandarin Chinese morning coffee reminder example',
-              avatar: const Icon(Icons.translate, size: 18),
-              label: const Text('中文早起提醒 (Mandarin)'),
+              avatarIcon: Icons.translate,
+              label: '中文早起提醒 (Mandarin)',
+              isTapped: _isSheetButtonTapped('preset_chip_mandarin'),
               onPressed: () {
+                _markSheetButtonTapped(
+                  'preset_chip_mandarin',
+                  exclusiveGroup: 'quick_preset_chips',
+                );
                 ctrl.applyExamplePreset(
                   PresetMessageModel.defaultMandarinCoffeeMessage,
                 );
               },
             ),
-            ActionChip(
-              key: const Key('preset_chip_clear'),
+            MonochromeTrackableActionChip(
+              chipKey: const Key('preset_chip_clear'),
               tooltip: 'Clear reminder textbox',
-              avatar: const Icon(Icons.clear, size: 18),
-              label: const Text('Clear Text'),
+              avatarIcon: Icons.clear,
+              label: 'Clear Text',
+              isTapped: _isSheetButtonTapped('preset_chip_clear'),
               onPressed: () {
+                _markSheetButtonTapped(
+                  'preset_chip_clear',
+                  exclusiveGroup: 'quick_preset_chips',
+                );
                 ctrl.updateDraftMessage('');
               },
             ),
@@ -1756,8 +1940,15 @@ class _DiemleafCalendarEventEditorSheetState
                   IconButton(
                     key: const Key('clear_preset_search_button'),
                     tooltip: 'Clear preset message search',
+                    style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                      isLight: isLight,
+                      isTapped: _isSheetButtonTapped(
+                        'clear_preset_search_button',
+                      ),
+                    ),
                     icon: const Icon(Icons.clear),
                     onPressed: () {
+                      _markSheetButtonTapped('clear_preset_search_button');
                       _presetSearchController.clear();
                       ctrl.setPresetSearchQuery('');
                     },
@@ -1765,11 +1956,22 @@ class _DiemleafCalendarEventEditorSheetState
                 IconButton(
                   key: const Key('toggle_preset_search_operators_button'),
                   tooltip: 'Toggle search operator quick-insert chips',
+                  style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                    isLight: isLight,
+                    isTapped:
+                        _showPresetSearchOperators ||
+                        _isSheetButtonTapped(
+                          'toggle_preset_search_operators_button',
+                        ),
+                  ),
                   icon: Icon(
                     _showPresetSearchOperators ? Icons.expand_less : Icons.tune,
                   ),
                   onPressed: () {
                     setState(() {
+                      _tappedSheetButtons.add(
+                        'toggle_preset_search_operators_button',
+                      );
                       _showPresetSearchOperators = !_showPresetSearchOperators;
                     });
                   },
@@ -1786,10 +1988,19 @@ class _DiemleafCalendarEventEditorSheetState
             runSpacing: 6,
             children: [
               for (final chip in _presetOperatorChips)
-                ActionChip(
-                  key: Key('preset_search_operator_chip_${chip.key}'),
-                  label: Text(chip.key),
-                  onPressed: () => _insertPresetSearchOperator(chip.value),
+                MonochromeTrackableActionChip(
+                  chipKey: Key('preset_search_operator_chip_${chip.key}'),
+                  label: chip.key,
+                  isTapped: _isSheetButtonTapped(
+                    'preset_search_operator_chip_${chip.key}',
+                  ),
+                  onPressed: () {
+                    _markSheetButtonTapped(
+                      'preset_search_operator_chip_${chip.key}',
+                      exclusiveGroup: 'preset_operator_chips',
+                    );
+                    _insertPresetSearchOperator(chip.value);
+                  },
                 ),
             ],
           ),
@@ -1835,7 +2046,16 @@ class _DiemleafCalendarEventEditorSheetState
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('clear_preset_search_empty_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: _isSheetButtonTapped(
+                          'clear_preset_search_empty_button',
+                        ),
+                      ),
                       onPressed: () {
+                        _markSheetButtonTapped(
+                          'clear_preset_search_empty_button',
+                        );
                         _presetSearchController.clear();
                         ctrl.setPresetSearchQuery('');
                       },
@@ -1931,9 +2151,15 @@ class _DiemleafCalendarEventEditorSheetState
               constraints: const BoxConstraints(minHeight: 52),
               child: FilledButton.icon(
                 key: const Key('save_preset_button'),
+                style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                  isLight: isLight,
+                  isTapped: _isSheetButtonTapped('save_preset_button'),
+                  minimumSize: const Size(48, 52),
+                ),
                 onPressed: ctrl.isBusy
                     ? null
                     : () async {
+                        _markSheetButtonTapped('save_preset_button');
                         RousegridKeyboardDismiss.hide(context);
                         final ok = await ctrl.savePresetMessage();
                         if (ok && mounted && _archivedPresetsExpanded) {
@@ -1950,9 +2176,17 @@ class _DiemleafCalendarEventEditorSheetState
               constraints: const BoxConstraints(minHeight: 52),
               child: FilledButton.tonalIcon(
                 key: const Key('preview_voice_button'),
+                style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                  isLight: isLight,
+                  isTapped:
+                      ctrl.isPlayingPreview ||
+                      _isSheetButtonTapped('preview_voice_button'),
+                  minimumSize: const Size(48, 52),
+                ),
                 onPressed: ctrl.isBusy
                     ? null
                     : () {
+                        _markSheetButtonTapped('preview_voice_button');
                         RousegridKeyboardDismiss.hide(context);
                         ctrl.previewVoiceOnSpeaker();
                       },
@@ -1965,7 +2199,15 @@ class _DiemleafCalendarEventEditorSheetState
                 constraints: const BoxConstraints(minHeight: 52),
                 child: OutlinedButton.icon(
                   key: const Key('stop_preview_button'),
-                  onPressed: ctrl.stopVoicePreview,
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped: _isSheetButtonTapped('stop_preview_button'),
+                    minimumSize: const Size(48, 52),
+                  ),
+                  onPressed: () {
+                    _markSheetButtonTapped('stop_preview_button');
+                    ctrl.stopVoicePreview();
+                  },
                   icon: const Icon(Icons.stop_circle_outlined),
                   label: const Text('Stop Preview'),
                 ),
@@ -2138,9 +2380,18 @@ class _DiemleafCalendarEventEditorSheetState
                 constraints: const BoxConstraints(minHeight: 48),
                 child: OutlinedButton.icon(
                   key: Key('add_preset_message_button_$entryIndex'),
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped: _isSheetButtonTapped(
+                      'add_preset_message_button_$entryIndex',
+                    ),
+                  ),
                   onPressed: ctrl.isAtMaxPresetMessages
                       ? null
                       : () {
+                          _markSheetButtonTapped(
+                            'add_preset_message_button_$entryIndex',
+                          );
                           final newId = ctrl.addPresetMessageAfter(entryIndex);
                           if (newId == null) return;
                           if (!_archivedPresetsExpanded) {
@@ -2163,7 +2414,16 @@ class _DiemleafCalendarEventEditorSheetState
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton.icon(
                     key: Key('delete_preset_message_button_$entryIndex'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: _isSheetButtonTapped(
+                        'delete_preset_message_button_$entryIndex',
+                      ),
+                    ),
                     onPressed: () {
+                      _markSheetButtonTapped(
+                        'delete_preset_message_button_$entryIndex',
+                      );
                       ctrl.deletePresetMessageAt(entryIndex);
                     },
                     icon: const Icon(Icons.delete_outline, size: 18),
@@ -2278,7 +2538,7 @@ class _DiemleafCalendarEventEditorSheetState
   }
 }
 
-class _DiemleafDropdownButton<T> extends StatelessWidget {
+class _DiemleafDropdownButton<T> extends StatefulWidget {
   const _DiemleafDropdownButton({
     required this.buttonKey,
     required this.selectedLabel,
@@ -2294,20 +2554,46 @@ class _DiemleafDropdownButton<T> extends StatelessWidget {
   final void Function(T) onSelect;
 
   @override
+  State<_DiemleafDropdownButton<T>> createState() =>
+      _DiemleafDropdownButtonState<T>();
+}
+
+class _DiemleafDropdownButtonState<T>
+    extends State<_DiemleafDropdownButton<T>> {
+  bool _isTapped = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final isLight = theme.brightness == Brightness.light;
+    final states = <WidgetState>{if (_isTapped) WidgetState.selected};
+    final bg = RousegridMonochromeTheme.resolveDynamicButtonContainer(
+      isLight: isLight,
+      states: states,
+    );
+    final fg = RousegridMonochromeTheme.resolveDynamicButtonForeground(
+      isLight: isLight,
+      states: states,
+    );
+    final side = RousegridMonochromeTheme.resolveDynamicButtonSide(
+      isLight: isLight,
+      states: states,
+    );
     return PopupMenuButton<T>(
-      key: buttonKey,
-      onSelected: onSelect,
+      key: widget.buttonKey,
+      onOpened: () => setState(() => _isTapped = true),
+      onSelected: (opt) {
+        setState(() => _isTapped = true);
+        widget.onSelect(opt);
+      },
       itemBuilder: (ctx) => <PopupMenuEntry<T>>[
-        for (final opt in options)
+        for (final opt in widget.options)
           PopupMenuItem<T>(
             value: opt,
             child: Text(
-              optionLabel(opt) == selectedLabel
-                  ? '✓ ${optionLabel(opt)}'
-                  : optionLabel(opt),
+              widget.optionLabel(opt) == widget.selectedLabel
+                  ? '✓ ${widget.optionLabel(opt)}'
+                  : widget.optionLabel(opt),
             ),
           ),
       ],
@@ -2316,21 +2602,22 @@ class _DiemleafDropdownButton<T> extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: colorScheme.surface,
+            color: bg,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colorScheme.outline, width: 1.0),
+            border: Border.fromBorderSide(side),
           ),
           child: Row(
             children: [
               Expanded(
                 child: Text(
-                  selectedLabel,
+                  widget.selectedLabel,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    color: fg,
+                    fontWeight: _isTapped ? FontWeight.w700 : FontWeight.w600,
                   ),
                 ),
               ),
-              const Icon(Icons.arrow_drop_down),
+              Icon(Icons.arrow_drop_down, color: fg),
             ],
           ),
         ),

@@ -118,6 +118,7 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
         final isRinging = widget.isAlarmRingingGetter();
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
+        final isLight = theme.brightness == Brightness.light;
 
         final allSections = RousegridSettingsCatalog.alphabeticalSections;
         final trimmedQuery = _settingsQuery.trim();
@@ -147,8 +148,15 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                 child: IconButton(
                   key: const Key('close_settings_screen_button'),
                   tooltip: 'Close Settings',
+                  style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                    isLight: isLight,
+                    isTapped: ctrl.isButtonTapped(
+                      'close_settings_screen_button',
+                    ),
+                  ),
                   icon: const Icon(Icons.close),
                   onPressed: () {
+                    ctrl.markButtonTapped('close_settings_screen_button');
                     RousegridKeyboardDismiss.hide(context);
                     Navigator.of(context).pop();
                   },
@@ -225,8 +233,18 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                                           'clear_settings_search_button',
                                         ),
                                         tooltip: 'Clear Settings search',
+                                        style:
+                                            RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                                              isLight: isLight,
+                                              isTapped: ctrl.isButtonTapped(
+                                                'clear_settings_search_button',
+                                              ),
+                                            ),
                                         icon: const Icon(Icons.close),
                                         onPressed: () {
+                                          ctrl.markButtonTapped(
+                                            'clear_settings_search_button',
+                                          );
                                           setState(() {
                                             _settingsQuery = '';
                                             _searchController.clear();
@@ -239,6 +257,11 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                                       ),
                                       tooltip:
                                           'Toggle Insert Search Operator chips',
+                                      style:
+                                          RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                                            isLight: isLight,
+                                            isTapped: _showOperatorChips,
+                                          ),
                                       icon: Icon(
                                         _showOperatorChips
                                             ? Icons.expand_less
@@ -263,13 +286,22 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                                 runSpacing: 6,
                                 children: [
                                   for (final chip in _quickOperatorChips)
-                                    ActionChip(
-                                      key: Key(
+                                    MonochromeTrackableActionChip(
+                                      chipKey: Key(
                                         'settings_insert_operator_chip_${chip.key}',
                                       ),
-                                      label: Text(chip.key),
-                                      onPressed: () =>
-                                          _insertOperatorSnippet(chip.value),
+                                      label: chip.key,
+                                      isTapped: ctrl.isButtonTapped(
+                                        'settings_insert_operator_chip_${chip.key}',
+                                      ),
+                                      onPressed: () {
+                                        ctrl.markButtonTapped(
+                                          'settings_insert_operator_chip_${chip.key}',
+                                          exclusiveGroup:
+                                              'settings_operator_chips',
+                                        );
+                                        _insertOperatorSnippet(chip.value);
+                                      },
                                     ),
                                 ],
                               ),
@@ -351,6 +383,7 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
     required RousegridSettingsSectionEntry section,
     required String trimmedQuery,
   }) {
+    final isLight = theme.brightness == Brightness.light;
     switch (section.kind) {
       case RousegridSettingsSectionKind.about:
         return _SettingsSectionCard(
@@ -426,9 +459,18 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('settings_open_alarm_permissions_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: ctrl.isButtonTapped(
+                          'settings_open_alarm_permissions_button',
+                        ),
+                      ),
                       onPressed: isRinging
                           ? null
                           : () {
+                              ctrl.markButtonTapped(
+                                'settings_open_alarm_permissions_button',
+                              );
                               ctrl.openOsAlarmPermissionSettings();
                             },
                       icon: const Icon(Icons.open_in_new, size: 18),
@@ -439,7 +481,16 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('settings_refresh_alarm_health_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: ctrl.isButtonTapped(
+                          'settings_refresh_alarm_health_button',
+                        ),
+                      ),
                       onPressed: () async {
+                        ctrl.markButtonTapped(
+                          'settings_refresh_alarm_health_button',
+                        );
                         await ctrl.refreshDeviceVolumeLevel();
                         await ctrl.refreshFocusOrDndStatus();
                         await ctrl.refreshArmedSchedulePermissionStatus();
@@ -634,9 +685,18 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('settings_markdown_choose_folder_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: ctrl.isButtonTapped(
+                          'settings_markdown_choose_folder_button',
+                        ),
+                      ),
                       onPressed: isRinging
                           ? null
                           : () {
+                              ctrl.markButtonTapped(
+                                'settings_markdown_choose_folder_button',
+                              );
                               ctrl.chooseMarkdownSyncFolder();
                             },
                       icon: const Icon(Icons.drive_folder_upload_outlined),
@@ -648,9 +708,18 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                       constraints: const BoxConstraints(minHeight: 48),
                       child: OutlinedButton.icon(
                         key: const Key('settings_markdown_reset_folder_button'),
+                        style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                          isLight: isLight,
+                          isTapped: ctrl.isButtonTapped(
+                            'settings_markdown_reset_folder_button',
+                          ),
+                        ),
                         onPressed: isRinging
                             ? null
                             : () {
+                                ctrl.markButtonTapped(
+                                  'settings_markdown_reset_folder_button',
+                                );
                                 ctrl.resetMarkdownSyncFolderToDefault();
                               },
                         icon: const Icon(Icons.restore_outlined),
@@ -724,9 +793,14 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                 constraints: const BoxConstraints(minHeight: 48),
                 child: OutlinedButton.icon(
                   key: const Key('open_number_pad_button'),
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped: ctrl.isButtonTapped('open_number_pad_button'),
+                  ),
                   onPressed: isRinging
                       ? null
                       : () async {
+                          ctrl.markButtonTapped('open_number_pad_button');
                           final chosen =
                               await showMaxTimeLimitNumberPadDialog(
                                 context: context,
@@ -767,9 +841,19 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('settings_export_backup_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: ctrl.isButtonTapped(
+                          'settings_export_backup_button',
+                        ),
+                      ),
                       onPressed: isRinging
                           ? null
                           : () async {
+                              ctrl.markButtonTapped(
+                                'settings_export_backup_button',
+                                exclusiveGroup: 'portability_buttons',
+                              );
                               final msg = await ctrl.exportOfflineBackup();
                               if (msg != null && mounted) {
                                 setState(() {
@@ -785,9 +869,19 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                     constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton.icon(
                       key: const Key('settings_import_backup_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: ctrl.isButtonTapped(
+                          'settings_import_backup_button',
+                        ),
+                      ),
                       onPressed: isRinging
                           ? null
                           : () async {
+                              ctrl.markButtonTapped(
+                                'settings_import_backup_button',
+                                exclusiveGroup: 'portability_buttons',
+                              );
                               final msg = await ctrl.importOfflineBackup();
                               if (msg != null && mounted) {
                                 setState(() {
@@ -875,7 +969,16 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton.icon(
                     key: const Key('settings_sync_timezone_now_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: ctrl.isButtonTapped(
+                        'settings_sync_timezone_now_button',
+                      ),
+                    ),
                     onPressed: () {
+                      ctrl.markButtonTapped(
+                        'settings_sync_timezone_now_button',
+                      );
                       ctrl.syncRegionTimeZoneAndDstNow();
                     },
                     icon: const Icon(Icons.sync, size: 18),
@@ -1017,9 +1120,20 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton.icon(
                     key: const Key('settings_clear_local_data_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: ctrl.isButtonTapped(
+                        'settings_clear_local_data_button',
+                      ),
+                    ),
                     onPressed: isRinging
                         ? null
-                        : () => widget.onRequestClearLocalData(context),
+                        : () {
+                            ctrl.markButtonTapped(
+                              'settings_clear_local_data_button',
+                            );
+                            widget.onRequestClearLocalData(context);
+                          },
                     icon: const Icon(Icons.delete_sweep_outlined),
                     label: const Text(
                       'Clear Cached Audio & Reset Local Data',
