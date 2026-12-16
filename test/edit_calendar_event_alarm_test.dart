@@ -149,7 +149,7 @@ void main() {
         );
         await tester.pump();
 
-        // 3. Open Start Time -> DiemleafSetTimeDialog -> switch to Number Pad -> verify Hour Select-All.
+        // 3. Open Start Time -> DiemleafSetTimeDialog opens directly in Number Pad mode -> verify ONLY Hour is highlighted (Select-All) & type via number pad.
         await tester.tap(
           find.byKey(const Key('calendar_event_start_time_button')),
         );
@@ -158,11 +158,18 @@ void main() {
           find.byKey(const Key('diemleaf_set_time_dialog')),
           findsOneWidget,
         );
-
-        await tester.tap(
+        expect(
           find.byKey(const Key('diemleaf_set_time_toggle_mode_button')),
+          findsNothing,
         );
-        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('diemleaf_clock_hour_option_12')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('diemleaf_clock_min_option_0')),
+          findsNothing,
+        );
 
         final hourField = tester.widget<TextField>(
           find.byKey(const Key('diemleaf_set_time_hour_textfield')),
@@ -173,10 +180,14 @@ void main() {
           hourField.controller!.text.length,
         );
 
-        await tester.enterText(
-          find.byKey(const Key('diemleaf_set_time_hour_textfield')),
-          '6',
+        final initialMinField = tester.widget<TextField>(
+          find.byKey(const Key('diemleaf_set_time_minute_textfield')),
         );
+        expect(initialMinField.controller!.selection.isCollapsed, isTrue);
+
+        await tester.tap(find.byKey(const Key('set_time_numpad_key_6')));
+        await tester.pumpAndSettle();
+
         await tester.tap(
           find.byKey(const Key('diemleaf_set_time_minute_textfield')),
         );
@@ -189,10 +200,10 @@ void main() {
           minField.controller!.selection.extentOffset,
           minField.controller!.text.length,
         );
-        await tester.enterText(
-          find.byKey(const Key('diemleaf_set_time_minute_textfield')),
-          '15',
-        );
+        await tester.tap(find.byKey(const Key('set_time_numpad_key_1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('set_time_numpad_key_5')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('diemleaf_set_time_ok_button')));
         await tester.pumpAndSettle();
 

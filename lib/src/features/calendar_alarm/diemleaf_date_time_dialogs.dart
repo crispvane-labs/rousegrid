@@ -512,11 +512,68 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
   }
 }
 
-/// Shows Diemleaf's `Set Time` dialog with:
-/// - Visual clock hour/minute selector view + bottom-left keyboard icon button,
-/// - Number-pad mode (`KeyboardType.number`) that automatically highlights
-///   (`Select All`) all digits in the Hour textbox on open and auto-highlights
-///   all digits in the Minutes (or Hour) textbox whenever tapped/focused.
+/// Custom [TextEditingController] that renders selected digits inside the
+/// active time textbox with an opaque monochrome highlight:
+/// - **Light Mode:** `#000000` black background with `#FFFFFF` white text.
+/// - **Dark Mode:** `#FFFFFF` white background with `#000000` black text.
+class MonochromeHighlightTextEditingController extends TextEditingController {
+  MonochromeHighlightTextEditingController({super.text});
+
+  bool isFieldActive = false;
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final highlightBg = isLight
+        ? RousegridMonochromeTheme.pureBlack
+        : RousegridMonochromeTheme.pureWhite;
+    final highlightFg = isLight
+        ? RousegridMonochromeTheme.pureWhite
+        : RousegridMonochromeTheme.pureBlack;
+    final rawText = value.text;
+    final sel = value.selection;
+
+    if (!isFieldActive || rawText.isEmpty || !sel.isValid || sel.isCollapsed) {
+      return TextSpan(style: style, text: rawText);
+    }
+
+    final start = sel.start.clamp(0, rawText.length);
+    final end = sel.end.clamp(0, rawText.length);
+    if (end <= start) {
+      return TextSpan(style: style, text: rawText);
+    }
+
+    return TextSpan(
+      style: style,
+      children: <InlineSpan>[
+        if (start > 0) TextSpan(text: rawText.substring(0, start)),
+        TextSpan(
+          text: rawText.substring(start, end),
+          style: (style ?? const TextStyle()).copyWith(
+            backgroundColor: highlightBg,
+            color: highlightFg,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        if (end < rawText.length) TextSpan(text: rawText.substring(end)),
+      ],
+    );
+  }
+}
+
+enum _SetTimeFieldTarget { hour, minute }
+
+/// Shows Rousegrid's number-pad-only `Set Time` dialog:
+/// - Eliminates the multiple `1–12` hour and `00–55` minute selector buttons.
+/// - On open, highlights (`Select All` with black background and white text in
+///   Light Mode; white background and black text in Dark Mode) **only** the
+///   numbers in the `Hour` textbox.
+/// - Displays only the monochrome `0–9` number pad (`1–9`, `Clear`, `0`,
+///   `Backspace`) for entering `Hour` or `Minutes`.
 Future<TimeOfDay?> showDiemleafSetTimeDialog({
   required BuildContext context,
   required TimeOfDay initialTime,
@@ -538,27 +595,31 @@ class _DiemleafSetTimeDialog extends StatefulWidget {
 }
 
 class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
-  late int _dialHour24;
-  late int _dialMinute;
-  bool _selectingMinutesOnDial = false;
-  bool _useNumberPad = false;
+  static const String _keyClear = 'CLEAR';
+  static const String _keyBackspace = 'BACKSPACE';
+
+  bool _initializedFromContext = false;
+  bool _is24Hour = false;
   late bool _isPm;
+  _SetTimeFieldTarget _activeField = _SetTimeFieldTarget.hour;
   String? _validationError;
   final Set<String> _tappedTimeButtons = <String>{};
 
-  late final TextEditingController _hourController;
-  late final TextEditingController _minuteController;
+  late final MonochromeHighlightTextEditingController _hourController;
+  late final MonochromeHighlightTextEditingController _minuteController;
+  late final FocusNode _dialogKeyFocusNode;
   late final FocusNode _hourFocusNode;
   late final FocusNode _minuteFocusNode;
 
   @override
   void initState() {
     super.initState();
-    _dialHour24 = widget.initialTime.hour;
-    _dialMinute = widget.initialTime.minute;
-    _isPm = _dialHour24 >= 12;
-    _hourController = TextEditingController();
-    _minuteController = TextEditingController();
+    _isPm = widget.initialTime.hour >= 12;
+    _hourController = MonochromeHighlightTextEditingController()
+      ..isFieldActive = true;
+    _minuteController = MonochromeHighlightTextEditingController()
+      ..isFieldActive = false;
+    _dialogKeyFocusNode = FocusNode(debugLabel: 'diemleaf_set_time_key_focus');
     _hourFocusNode = FocusNode(debugLabel: 'diemleaf_hour_focus');
     _minuteFocusNode = FocusNode(debugLabel: 'diemleaf_minute_focus');
     _hourFocusNode.addListener(_onHourFocusChanged);
@@ -566,9 +627,43 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final currentIs24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
+    if (!_initializedFromContext) {
+      _initializedFromContext = true;
+      _is24Hour = currentIs24Hour;
+      final hStr = _formatHourForMode(widget.initialTime.hour, _is24Hour);
+      final mStr = widget.initialTime.minute.toString().padLeft(2, '0');
+      _activeField = _SetTimeFieldTarget.hour;
+      _hourController
+        ..isFieldActive = true
+        ..value = TextEditingValue(
+          text: hStr,
+          selection: TextSelection(baseOffset: 0, extentOffset: hStr.length),
+        );
+      _minuteController
+        ..isFieldActive = false
+        ..value = TextEditingValue(
+          text: mStr,
+          selection: TextSelection.collapsed(offset: mStr.length),
+        );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _hourFocusNode.requestFocus();
+          _activateField(_SetTimeFieldTarget.hour, selectAll: true);
+        }
+      });
+    } else if (_is24Hour != currentIs24Hour) {
+      _is24Hour = currentIs24Hour;
+    }
+  }
+
+  @override
   void dispose() {
     _hourFocusNode.removeListener(_onHourFocusChanged);
     _minuteFocusNode.removeListener(_onMinuteFocusChanged);
+    _dialogKeyFocusNode.dispose();
     _hourFocusNode.dispose();
     _minuteFocusNode.dispose();
     _hourController.dispose();
@@ -576,31 +671,91 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
     super.dispose();
   }
 
-  void _selectAllInController(TextEditingController ctrl) {
-    if (ctrl.text.isEmpty) return;
-    ctrl.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: ctrl.text.length,
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ctrl.text.isNotEmpty) {
-        ctrl.selection = TextSelection(
-          baseOffset: 0,
-          extentOffset: ctrl.text.length,
-        );
-      }
-    });
+  KeyEventResult _handleHardwareKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.tab) {
+      final nextTarget = _activeField == _SetTimeFieldTarget.hour
+          ? _SetTimeFieldTarget.minute
+          : _SetTimeFieldTarget.hour;
+      setState(() {
+        if (nextTarget == _SetTimeFieldTarget.hour) {
+          _hourFocusNode.requestFocus();
+        } else {
+          _minuteFocusNode.requestFocus();
+        }
+        _activateField(nextTarget, selectAll: true);
+      });
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.delete) {
+      _applyPadKey(_keyBackspace, buttonId: 'set_time_numpad_key_backspace');
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _confirmSelection(_is24Hour);
+      return KeyEventResult.handled;
+    }
+    final ch = event.character;
+    if (ch != null && RegExp(r'^\d$').hasMatch(ch)) {
+      _applyPadKey(ch, buttonId: 'set_time_numpad_key_$ch');
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _activateField(_SetTimeFieldTarget target, {required bool selectAll}) {
+    final isHour = target == _SetTimeFieldTarget.hour;
+    final activeCtrl = isHour ? _hourController : _minuteController;
+    final inactiveCtrl = isHour ? _minuteController : _hourController;
+
+    _activeField = target;
+    _hourController.isFieldActive = isHour;
+    _minuteController.isFieldActive = !isHour;
+
+    if (!inactiveCtrl.selection.isCollapsed) {
+      inactiveCtrl.selection = TextSelection.collapsed(
+        offset: inactiveCtrl.text.length,
+      );
+    }
+
+    if (selectAll && activeCtrl.text.isNotEmpty) {
+      activeCtrl.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: activeCtrl.text.length,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _activeField == target &&
+            activeCtrl.text.isNotEmpty &&
+            selectAll) {
+          activeCtrl.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: activeCtrl.text.length,
+          );
+        }
+      });
+    }
   }
 
   void _onHourFocusChanged() {
-    if (_hourFocusNode.hasFocus) {
-      _selectAllInController(_hourController);
+    if (_hourFocusNode.hasFocus && _activeField != _SetTimeFieldTarget.hour) {
+      setState(() {
+        _activateField(_SetTimeFieldTarget.hour, selectAll: true);
+      });
     }
   }
 
   void _onMinuteFocusChanged() {
-    if (_minuteFocusNode.hasFocus) {
-      _selectAllInController(_minuteController);
+    if (_minuteFocusNode.hasFocus &&
+        _activeField != _SetTimeFieldTarget.minute) {
+      setState(() {
+        _activateField(_SetTimeFieldTarget.minute, selectAll: true);
+      });
     }
   }
 
@@ -610,39 +765,52 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
     return h12.toString();
   }
 
-  void _toggleInputMode(bool is24Hour) {
-    setState(() {
-      if (!_useNumberPad) {
-        _useNumberPad = true;
-        _isPm = _dialHour24 >= 12;
-        final hStr = _formatHourForMode(_dialHour24, is24Hour);
-        final mStr = _dialMinute.toString().padLeft(2, '0');
-        _hourController.value = TextEditingValue(
-          text: hStr,
-          selection: TextSelection(baseOffset: 0, extentOffset: hStr.length),
-        );
-        _minuteController.value = TextEditingValue(
-          text: mStr,
-          selection: TextSelection(baseOffset: 0, extentOffset: mStr.length),
-        );
-        _validationError = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _hourFocusNode.requestFocus();
-            _selectAllInController(_hourController);
-          }
-        });
-      } else {
-        RousegridKeyboardDismiss.hide(context);
-        final parsed = _resolveNumberPadTime(is24Hour);
-        if (parsed != null) {
-          _dialHour24 = parsed.hour;
-          _dialMinute = parsed.minute;
-          _isPm = _dialHour24 >= 12;
-        }
-        _useNumberPad = false;
-        _validationError = null;
+  void _applyPadKey(String key, {required String buttonId}) {
+    final activeCtrl = _activeField == _SetTimeFieldTarget.hour
+        ? _hourController
+        : _minuteController;
+    final currentText = activeCtrl.text;
+    final sel = activeCtrl.selection;
+    final hasRangeSelection =
+        sel.isValid && !sel.isCollapsed && sel.end > sel.start;
+
+    String nextText = currentText;
+    if (key == _keyClear) {
+      nextText = '';
+    } else if (key == _keyBackspace) {
+      if (hasRangeSelection) {
+        final start = sel.start.clamp(0, currentText.length);
+        final end = sel.end.clamp(0, currentText.length);
+        nextText =
+            currentText.substring(0, start) + currentText.substring(end);
+      } else if (currentText.isNotEmpty) {
+        nextText = currentText.substring(0, currentText.length - 1);
       }
+    } else {
+      // Digit '0'..'9'
+      if (hasRangeSelection) {
+        final start = sel.start.clamp(0, currentText.length);
+        final end = sel.end.clamp(0, currentText.length);
+        final candidate =
+            currentText.substring(0, start) + key + currentText.substring(end);
+        nextText = candidate.length <= 2
+            ? candidate
+            : candidate.substring(0, 2);
+      } else if (currentText.length < 2) {
+        nextText = '$currentText$key';
+      } else {
+        // Already 2 digits with collapsed cursor -> replace cleanly with newly typed digit
+        nextText = key;
+      }
+    }
+
+    setState(() {
+      _tappedTimeButtons.add(buttonId);
+      _validationError = null;
+      activeCtrl.value = TextEditingValue(
+        text: nextText,
+        selection: TextSelection.collapsed(offset: nextText.length),
+      );
     });
   }
 
@@ -671,12 +839,6 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
   }
 
   void _confirmSelection(bool is24Hour) {
-    if (!_useNumberPad) {
-      Navigator.of(
-        context,
-      ).pop(TimeOfDay(hour: _dialHour24, minute: _dialMinute));
-      return;
-    }
     final parsed = _resolveNumberPadTime(is24Hour);
     if (parsed != null) {
       RousegridKeyboardDismiss.hide(context);
@@ -690,17 +852,48 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
     }
   }
 
+  Widget _buildTimePadDigitButton({
+    required String digit,
+    required ThemeData theme,
+    required bool isLight,
+  }) {
+    final buttonId = 'set_time_numpad_key_$digit';
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: ExcludeFocus(
+            child: FilledButton.tonal(
+              key: Key(buttonId),
+              onPressed: () => _applyPadKey(digit, buttonId: buttonId),
+              style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                isLight: isLight,
+                isTapped: _tappedTimeButtons.contains(buttonId),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                textStyle: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: Text(
+                digit,
+                semanticsLabel: 'Time number pad digit $digit',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
     final colorScheme = theme.colorScheme;
     final is24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
-    final displayHourStr = _formatHourForMode(
-      _dialHour24,
-      is24Hour,
-    ).padLeft(2, '0');
-    final displayMinStr = _dialMinute.toString().padLeft(2, '0');
 
     return Dialog(
       key: const Key('diemleaf_set_time_dialog'),
@@ -709,150 +902,37 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
         side: BorderSide(color: colorScheme.outline, width: 1.0),
       ),
       backgroundColor: colorScheme.surface,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Set Time',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (!_useNumberPad) ...[
-                // Visual Clock View: digital Hour : Minute header + AM/PM + 12-step clock ring grid
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _MonochromeTogglePill(
-                      pillKey: const Key('diemleaf_clock_hour_pill'),
-                      label: displayHourStr,
-                      selected: !_selectingMinutesOnDial,
-                      isLight: isLight,
-                      textStyle: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                      onTap: () =>
-                          setState(() => _selectingMinutesOnDial = false),
+      child: Focus(
+        focusNode: _dialogKeyFocusNode,
+        onKeyEvent: _handleHardwareKeyEvent,
+        child: Theme(
+          data: theme.copyWith(
+            textSelectionTheme: TextSelectionThemeData(
+              cursorColor: colorScheme.onSurface,
+              selectionColor: Colors.transparent,
+              selectionHandleColor: colorScheme.onSurface,
+            ),
+          ),
+          child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Set Time',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        ':',
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    _MonochromeTogglePill(
-                      pillKey: const Key('diemleaf_clock_minute_pill'),
-                      label: displayMinStr,
-                      selected: _selectingMinutesOnDial,
-                      isLight: isLight,
-                      textStyle: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                      onTap: () =>
-                          setState(() => _selectingMinutesOnDial = true),
-                    ),
-                    if (!is24Hour) ...[
-                      const SizedBox(width: 10),
-                      Column(
-                        children: [
-                          _MonochromeTogglePill(
-                            pillKey: const Key('diemleaf_clock_am_button'),
-                            label: _dialHour24 < 12 ? '✓ AM' : 'AM',
-                            selected: _dialHour24 < 12,
-                            isLight: isLight,
-                            compact: true,
-                            onTap: () {
-                              setState(() {
-                                if (_dialHour24 >= 12) _dialHour24 -= 12;
-                                _isPm = false;
-                              });
-                            },
-                          ),
-                          const SizedBox(height: 4),
-                          _MonochromeTogglePill(
-                            pillKey: const Key('diemleaf_clock_pm_button'),
-                            label: _dialHour24 >= 12 ? '✓ PM' : 'PM',
-                            selected: _dialHour24 >= 12,
-                            isLight: isLight,
-                            compact: true,
-                            onTap: () {
-                              setState(() {
-                                if (_dialHour24 < 12) _dialHour24 += 12;
-                                _isPm = true;
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 14),
-                if (!_selectingMinutesOnDial)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      for (final h in (is24Hour
-                          ? List<int>.generate(24, (i) => i)
-                          : const <int>[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]))
-                        Builder(
-                          builder: (context) {
-                            final target24 = is24Hour
-                                ? h
-                                : (_dialHour24 >= 12
-                                      ? (h == 12 ? 12 : h + 12)
-                                      : (h == 12 ? 0 : h));
-                            final selected = _dialHour24 == target24;
-                            return _MonochromeTogglePill(
-                              pillKey: Key('diemleaf_clock_hour_option_$h'),
-                              label: is24Hour
-                                  ? h.toString().padLeft(2, '0')
-                                  : '$h',
-                              selected: selected,
-                              isLight: isLight,
-                              compact: true,
-                              onTap: () {
-                                setState(() {
-                                  _dialHour24 = target24;
-                                  _selectingMinutesOnDial = true;
-                                });
-                              },
-                            );
-                          },
-                        ),
-                    ],
-                  )
-                else
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      for (int m = 0; m < 60; m += 5)
-                        _MonochromeTogglePill(
-                          pillKey: Key('diemleaf_clock_min_option_$m'),
-                          label: m.toString().padLeft(2, '0'),
-                          selected: _dialMinute == m,
-                          isLight: isLight,
-                          compact: true,
-                          onTap: () => setState(() => _dialMinute = m),
-                        ),
-                    ],
-                  ),
-              ] else ...[
-                // Number Pad Mode with automatic Select-All on Hour & Minutes textboxes
+
+                // Hour & Minutes Textboxes (only Hour numbers highlighted on open)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -861,23 +941,38 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                         key: const Key('diemleaf_set_time_hour_textfield'),
                         controller: _hourController,
                         focusNode: _hourFocusNode,
-                        keyboardType: TextInputType.number,
+                        keyboardType: TextInputType.none,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                         textInputAction: TextInputAction.next,
                         inputFormatters: <TextInputFormatter>[
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(2),
                         ],
-                        onTapOutside:
-                            RousegridKeyboardDismiss.onTextFieldTapOutside,
-                        onTap: () => _selectAllInController(_hourController),
+                        onTap: () {
+                          setState(() {
+                            _hourFocusNode.requestFocus();
+                            _activateField(
+                              _SetTimeFieldTarget.hour,
+                              selectAll: true,
+                            );
+                          });
+                        },
                         onChanged: (_) {
                           if (_validationError != null) {
                             setState(() => _validationError = null);
                           }
                         },
                         onSubmitted: (_) {
-                          _minuteFocusNode.requestFocus();
-                          _selectAllInController(_minuteController);
+                          setState(() {
+                            _minuteFocusNode.requestFocus();
+                            _activateField(
+                              _SetTimeFieldTarget.minute,
+                              selectAll: true,
+                            );
+                          });
                         },
                         decoration: InputDecoration(
                           labelText: is24Hour ? 'Hour (0–23)' : 'Hour (1–12)',
@@ -899,15 +994,25 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                         key: const Key('diemleaf_set_time_minute_textfield'),
                         controller: _minuteController,
                         focusNode: _minuteFocusNode,
-                        keyboardType: TextInputType.number,
+                        keyboardType: TextInputType.none,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                         textInputAction: TextInputAction.done,
                         inputFormatters: <TextInputFormatter>[
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(2),
                         ],
-                        onTapOutside:
-                            RousegridKeyboardDismiss.onTextFieldTapOutside,
-                        onTap: () => _selectAllInController(_minuteController),
+                        onTap: () {
+                          setState(() {
+                            _minuteFocusNode.requestFocus();
+                            _activateField(
+                              _SetTimeFieldTarget.minute,
+                              selectAll: true,
+                            );
+                          });
+                        },
                         onChanged: (_) {
                           if (_validationError != null) {
                             setState(() => _validationError = null);
@@ -922,75 +1027,198 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                     ),
                   ],
                 ),
+
                 if (!is24Hour) ...[
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      _MonochromeTogglePill(
-                        pillKey: const Key('diemleaf_set_time_am_chip'),
-                        label: !_isPm ? '✓ AM' : 'AM',
-                        selected: !_isPm,
-                        isLight: isLight,
-                        onTap: () => setState(() => _isPm = false),
-                      ),
-                      _MonochromeTogglePill(
-                        pillKey: const Key('diemleaf_set_time_pm_chip'),
-                        label: _isPm ? '✓ PM' : 'PM',
-                        selected: _isPm,
-                        isLight: isLight,
-                        onTap: () => setState(() => _isPm = true),
-                      ),
-                    ],
+                  ExcludeFocus(
+                    child: Wrap(
+                      spacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        _MonochromeTogglePill(
+                          pillKey: const Key('diemleaf_set_time_am_chip'),
+                          label: !_isPm ? '✓ AM' : 'AM',
+                          selected: !_isPm,
+                          isLight: isLight,
+                          onTap: () => setState(() => _isPm = false),
+                        ),
+                        _MonochromeTogglePill(
+                          pillKey: const Key('diemleaf_set_time_pm_chip'),
+                          label: _isPm ? '✓ PM' : 'PM',
+                          selected: _isPm,
+                          isLight: isLight,
+                          onTap: () => setState(() => _isPm = true),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
+
                 if (_validationError != null) ...[
                   const SizedBox(height: 10),
-                  Text(
-                    _validationError!,
-                    key: const Key('diemleaf_set_time_error_text'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.error,
-                      fontWeight: FontWeight.w600,
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _validationError!,
+                      key: const Key('diemleaf_set_time_error_text'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
-              ],
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: IconButton(
-                      key: const Key('diemleaf_set_time_toggle_mode_button'),
-                      tooltip: _useNumberPad
-                          ? 'Switch back to clock dial'
-                          : 'Open number pad to type hour and minutes',
-                      style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
-                        isLight: isLight,
-                        isTapped:
-                            _useNumberPad ||
-                            _tappedTimeButtons.contains(
-                              'diemleaf_set_time_toggle_mode_button',
-                            ),
-                      ),
-                      onPressed: () {
-                        _tappedTimeButtons.add(
-                          'diemleaf_set_time_toggle_mode_button',
-                        );
-                        _toggleInputMode(is24Hour);
-                      },
-                      icon: Icon(
-                        _useNumberPad
-                            ? Icons.access_time
-                            : Icons.keyboard_alt_outlined,
-                      ),
+
+                const SizedBox(height: 12),
+
+                // Dedicated Monochrome Number Pad (0–9, Clear, Backspace)
+                Column(
+                  key: const Key('diemleaf_set_time_number_pad'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        _buildTimePadDigitButton(
+                          digit: '1',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                        _buildTimePadDigitButton(
+                          digit: '2',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                        _buildTimePadDigitButton(
+                          digit: '3',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                      ],
                     ),
-                  ),
-                  Wrap(
+                    Row(
+                      children: [
+                        _buildTimePadDigitButton(
+                          digit: '4',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                        _buildTimePadDigitButton(
+                          digit: '5',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                        _buildTimePadDigitButton(
+                          digit: '6',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        _buildTimePadDigitButton(
+                          digit: '7',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                        _buildTimePadDigitButton(
+                          digit: '8',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                        _buildTimePadDigitButton(
+                          digit: '9',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: ExcludeFocus(
+                                child: OutlinedButton(
+                                  key: const Key('set_time_numpad_key_clear'),
+                                  onPressed: () => _applyPadKey(
+                                    _keyClear,
+                                    buttonId: 'set_time_numpad_key_clear',
+                                  ),
+                                  style:
+                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                        isLight: isLight,
+                                        isTapped: _tappedTimeButtons.contains(
+                                          'set_time_numpad_key_clear',
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                  child: const Text(
+                                    'Clear',
+                                    semanticsLabel: 'Clear active time field',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        _buildTimePadDigitButton(
+                          digit: '0',
+                          theme: theme,
+                          isLight: isLight,
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: ExcludeFocus(
+                                child: OutlinedButton(
+                                  key: const Key(
+                                    'set_time_numpad_key_backspace',
+                                  ),
+                                  onPressed: () => _applyPadKey(
+                                    _keyBackspace,
+                                    buttonId: 'set_time_numpad_key_backspace',
+                                  ),
+                                  style:
+                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                        isLight: isLight,
+                                        isTapped: _tappedTimeButtons.contains(
+                                          'set_time_numpad_key_backspace',
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                  child: const Icon(
+                                    Icons.backspace_outlined,
+                                    semanticLabel: 'Backspace',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Wrap(
                     spacing: 8,
+                    runSpacing: 8,
                     children: [
                       ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 48),
@@ -1008,6 +1236,7 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                                 'diemleaf_set_time_cancel_button',
                               ),
                             );
+                            RousegridKeyboardDismiss.hide(context);
                             Navigator.of(context).pop();
                           },
                           child: const Text('Cancel'),
@@ -1036,9 +1265,10 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                       ),
                     ],
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
+            ),
           ),
         ),
       ),
@@ -1053,8 +1283,6 @@ class _MonochromeTogglePill extends StatelessWidget {
     required this.selected,
     required this.isLight,
     required this.onTap,
-    this.compact = false,
-    this.textStyle,
   });
 
   final Key pillKey;
@@ -1062,8 +1290,6 @@ class _MonochromeTogglePill extends StatelessWidget {
   final bool selected;
   final bool isLight;
   final VoidCallback onTap;
-  final bool compact;
-  final TextStyle? textStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -1086,14 +1312,8 @@ class _MonochromeTogglePill extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Container(
-        constraints: BoxConstraints(
-          minWidth: compact ? 44 : 56,
-          minHeight: compact ? 40 : 48,
-        ),
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 10 : 14,
-          vertical: compact ? 6 : 10,
-        ),
+        constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: bg,
@@ -1102,11 +1322,10 @@ class _MonochromeTogglePill extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: (textStyle ?? Theme.of(context).textTheme.labelLarge)
-              ?.copyWith(
-                color: fg,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-              ),
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: fg,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          ),
         ),
       ),
     );

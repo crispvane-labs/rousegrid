@@ -175,6 +175,7 @@ void main() {
             scrollable: settingsScrollable,
           );
           await tester.ensureVisible(maxLimitSectionBtn);
+          await tester.pumpAndSettle();
           await tester.tap(maxLimitSectionBtn);
           await tester.pumpAndSettle();
 
@@ -182,6 +183,7 @@ void main() {
             const Key('open_number_pad_button'),
           );
           await tester.ensureVisible(openNumPadFinder);
+          await tester.pumpAndSettle();
           await tester.tap(openNumPadFinder);
           await tester.pumpAndSettle();
 
