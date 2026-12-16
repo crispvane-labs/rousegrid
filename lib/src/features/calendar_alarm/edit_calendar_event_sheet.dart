@@ -1151,6 +1151,7 @@ class _DiemleafCalendarEventEditorSheetState
           const SizedBox(height: 10),
           Card(
             key: const Key('archived_preset_reminders_panel'),
+            margin: EdgeInsets.zero,
             elevation: 0,
             color: colorScheme.surface,
             shape: RoundedRectangleBorder(
@@ -1159,37 +1160,102 @@ class _DiemleafCalendarEventEditorSheetState
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-              child: visibleArchivedIndices.isEmpty
-                  ? Padding(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    key: const Key('archived_presets_top_row'),
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: OutlinedButton.icon(
+                          key: const Key('archived_presets_top_add_button'),
+                          style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                            isLight: isLight,
+                            isTapped: _isSheetButtonTapped(
+                              'archived_presets_top_add_button',
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                          ),
+                          onPressed: ctrl.isAtMaxPresetMessages
+                              ? null
+                              : () {
+                                  _markSheetButtonTapped(
+                                    'archived_presets_top_add_button',
+                                  );
+                                  if (ctrl.presetSearchQuery
+                                      .trim()
+                                      .isNotEmpty) {
+                                    _presetSearchController.clear();
+                                    ctrl.setPresetSearchQuery('');
+                                  }
+                                  final newId = ctrl.addArchivedPresetAtTop();
+                                  if (newId == null) return;
+                                  if (!_archivedPresetsExpanded) {
+                                    setState(() {
+                                      _archivedPresetsExpanded = true;
+                                    });
+                                  }
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
+                                    if (mounted) {
+                                      _entryFocusNodes[newId]?.requestFocus();
+                                    }
+                                  });
+                                },
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Add'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '${ctrl.draftEntries.length} / '
+                          '${PresetMessageModel.maxPresetMessages} presets',
+                          key: const Key('archived_presets_top_count_text'),
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (visibleArchivedIndices.isEmpty)
+                    Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
                         'No archived preset reminders yet. '
-                        'Tap Add above to save additional '
-                        'preset reminders here.',
+                        'Tap Add at the top row to create a new '
+                        'Preset Spoken Reminder Message.',
                         key: const Key('archived_preset_reminders_empty_text'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (
-                          int pos = 0;
-                          pos < visibleArchivedIndices.length;
-                          pos++
-                        )
-                          _buildPresetEntryEditor(
-                            theme: theme,
-                            colorScheme: colorScheme,
-                            ctrl: ctrl,
-                            entryIndex: visibleArchivedIndices[pos],
-                            isPrimaryActiveSlot: false,
-                            archivedDisplayPosition: pos + 1,
-                          ),
-                      ],
-                    ),
+                  else
+                    for (
+                      int pos = 0;
+                      pos < visibleArchivedIndices.length;
+                      pos++
+                    )
+                      _buildPresetEntryEditor(
+                        theme: theme,
+                        colorScheme: colorScheme,
+                        ctrl: ctrl,
+                        entryIndex: visibleArchivedIndices[pos],
+                        isPrimaryActiveSlot: false,
+                        archivedDisplayPosition: pos + 1,
+                      ),
+                ],
+              ),
             ),
           ),
         ],
@@ -1372,7 +1438,7 @@ class _DiemleafCalendarEventEditorSheetState
             decoration: InputDecoration(
               labelText: isPrimaryActiveSlot
                   ? 'Preset Spoken Reminder Message'
-                  : 'Archived Preset Reminder #${archivedDisplayPosition ?? entryIndex}',
+                  : 'Preset Spoken Reminder Message #${archivedDisplayPosition ?? entryIndex}',
               hintText:
                   'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
               alignLabelWithHint: true,
@@ -1386,7 +1452,7 @@ class _DiemleafCalendarEventEditorSheetState
           ),
           const SizedBox(height: 8),
           Wrap(
-            spacing: 8,
+            spacing: 6,
             runSpacing: 8,
             children: [
               Semantics(
@@ -1442,7 +1508,7 @@ class _DiemleafCalendarEventEditorSheetState
                       'clear_preset_text_button_$entryIndex',
                     ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 10,
                       vertical: 10,
                     ),
                   ),
@@ -1470,7 +1536,7 @@ class _DiemleafCalendarEventEditorSheetState
                       'save_preset_entry_button_$entryIndex',
                     ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                      horizontal: 12,
                       vertical: 10,
                     ),
                   ),

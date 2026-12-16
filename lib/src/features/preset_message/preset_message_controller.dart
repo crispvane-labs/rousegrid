@@ -220,12 +220,11 @@ class PresetMessageController extends ChangeNotifier {
   /// Whether [index] is currently the saved Active `'Preset Spoken Reminder Message'`.
   bool isEntrySavedAndActive(int index) {
     if (index < 0 || index >= _draftEntries.length) return false;
-    if (index != activePresetIndex || index != savedActivePresetIndex) {
+    if (index != activePresetIndex) {
       return false;
     }
-    if (index >= _savedMessages.length) return false;
     return PresetMessageModel.normalize(_draftEntries[index].text) ==
-        PresetMessageModel.normalize(_savedMessages[index]);
+        PresetMessageModel.normalize(activeSavedMessage);
   }
 
   int get activeEntryIndex =>
@@ -869,6 +868,37 @@ class PresetMessageController extends ChangeNotifier {
       _activePresetIndex += 1;
     }
     _activeEntryIndex = insertAt;
+    _statusBanner = null;
+    _statusIsWarning = false;
+    notifyListeners();
+    return newId;
+  }
+
+  /// Inserts a new `'Preset Spoken Reminder Message'` textbox at the top of
+  /// `'Archived Preset Reminders'` without changing which single preset is
+  /// currently Active, returning its stable entry ID (or `null` at the `88` cap).
+  String? addArchivedPresetAtTop({String initialText = ''}) {
+    if (_draftEntries.length >= PresetMessageModel.maxPresetMessages) {
+      _statusIsWarning = true;
+      _statusBanner =
+          'Only a maximum of ${PresetMessageModel.maxPresetMessages} '
+          'Preset Spoken Reminder Messages can be set and saved.';
+      notifyListeners();
+      return null;
+    }
+    if (!_isInitialized) _mutatedBeforeInit.add('message');
+    final currentActive = activePresetIndex;
+    final insertAt = currentActive == 0 ? 1 : 0;
+    final clampedInsertAt = insertAt.clamp(0, _draftEntries.length);
+    final newId = 'msg_${++_entryIdCounter}';
+    _draftEntries.insert(
+      clampedInsertAt,
+      PresetMessageEntry(id: newId, text: initialText),
+    );
+    if (clampedInsertAt <= currentActive) {
+      _activePresetIndex = currentActive + 1;
+    }
+    _activeEntryIndex = clampedInsertAt;
     _statusBanner = null;
     _statusIsWarning = false;
     notifyListeners();
