@@ -23,7 +23,7 @@ void main() {
       }
 
       testWidgets(
-        'eliminates 1–12 hour and 00–55 minute buttons across Start Time and End Time, highlights only Hour numbers with black background + white text in Light Mode (and white background + black text in Dark Mode), and types Hour & Minutes via monochrome number pad',
+        'eliminates 1–12 hour and 00–55 minute buttons in Set Time, highlights only Hour numbers with black background + white text in Light Mode (and white background + black text in Dark Mode), and types Hour & Minutes via monochrome number pad',
         (WidgetTester tester) async {
           tester.view.physicalSize = const Size(1344, 2992);
           tester.view.devicePixelRatio = 2.625;
@@ -172,28 +172,15 @@ void main() {
 
           expect(find.text('08:45 (8:45 AM)'), findsOneWidget);
 
-          // 5. Verify End Time box also opens the exact same number-pad-only dialog with zero 1–12 / 00–55 buttons.
-          await tester.tap(
+          // 5. Verify End Date & End Time boxes are completely removed.
+          expect(
+            find.byKey(const Key('calendar_event_end_date_button')),
+            findsNothing,
+          );
+          expect(
             find.byKey(const Key('calendar_event_end_time_button')),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const Key('diemleaf_set_time_number_pad')),
-            findsOneWidget,
-          );
-          expect(
-            find.byKey(const Key('diemleaf_clock_hour_option_12')),
             findsNothing,
           );
-          expect(
-            find.byKey(const Key('diemleaf_clock_min_option_0')),
-            findsNothing,
-          );
-
-          await tester.tap(
-            find.byKey(const Key('diemleaf_set_time_cancel_button')),
-          );
-          await tester.pumpAndSettle();
 
           ctrl.dispose();
         },

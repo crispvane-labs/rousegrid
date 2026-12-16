@@ -10,28 +10,7 @@ import 'preset_message_unit_test.dart';
 
 void main() {
   group('Feature 11 of 14 — Diemleaf Edit Calendar Event Alarm Scheduler', () {
-    test('parses Diemleaf plain-English durations, number words, and Time Travel month/year jumps', () {
-      expect(
-        PlainEnglishDurationParser.filterPlainEnglishInput(
-          'forty 45 five minutes!',
-        ),
-        'forty  five minutes',
-      );
-      expect(
-        PlainEnglishDurationParser.parseMinutes('forty five minutes'),
-        45,
-      );
-      expect(
-        PlainEnglishDurationParser.parseMinutes('fourty five minutes'),
-        45,
-      );
-      expect(
-        PlainEnglishDurationParser.parseMinutes('one and a half hours'),
-        90,
-      );
-      expect(PlainEnglishDurationParser.parseMinutes('half an hour'), 30);
-      expect(PlainEnglishDurationParser.parseMinutes('45 minutes'), isNull);
-
+    test('parses Diemleaf English number words and Time Travel month/year jumps', () {
       expect(EnglishNumberWordNormalizer.parseNumberOrWords('five'), 5);
       expect(
         EnglishNumberWordNormalizer.parseNumberOrWords('twenty twenty seven'),
@@ -101,7 +80,7 @@ void main() {
     });
 
     testWidgets(
-      'opens Diemleaf Edit Alarm sheet without any Pinned button, auto-highlights Set Time number pad, updates duration, saves alert & tags, and supports two-step Confirm Deletion',
+      'opens Diemleaf Edit Alarm sheet without Pinned, Duration, or End date/time controls, auto-highlights Set Time number pad, saves alert & tags, and supports two-step Confirm Deletion',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1344, 2992);
         tester.view.devicePixelRatio = 2.625;
@@ -204,15 +183,18 @@ void main() {
         await tester.tap(find.byKey(const Key('diemleaf_set_time_ok_button')));
         await tester.pumpAndSettle();
 
-        // 4. Enter plain-English duration ("twenty five minutes") -> auto-updates End Time & maxAlertMinutes.
-        await tester.enterText(
-          find.byKey(const Key('calendar_event_duration_textfield')),
-          'twenty five minutes',
-        );
-        await tester.pumpAndSettle();
+        // 4. Verify Duration and End date/time controls are completely removed.
         expect(
-          find.text('Auto-updated end date/time (+25 minutes)'),
-          findsOneWidget,
+          find.byKey(const Key('calendar_event_duration_textfield')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('calendar_event_end_date_button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('calendar_event_end_time_button')),
+          findsNothing,
         );
 
         // 5. Select "Notify with alarm & vibration" in Diemleaf 4-button Alerts selector.
@@ -243,7 +225,7 @@ void main() {
         expect(controller.dailySchedule.hour, 6);
         expect(controller.dailySchedule.minute, 15);
         expect(controller.dailySchedule.effectiveTitle, 'Drink Water First Alarm');
-        expect(controller.maxAlertMinutes, 25);
+        expect(controller.maxAlertMinutes, 30);
         expect(
           controller.alarmOutputMode,
           AlarmOutputMode.audibleAndVibration,

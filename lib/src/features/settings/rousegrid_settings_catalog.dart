@@ -393,7 +393,7 @@ class RousegridSettingsCatalog {
           'enter '
           'times via the auto-highlighted Set Time number pad, jump across '
           'months/years via Time Travel (e.g., "Dec 2027" or "+2 weeks"), '
-          'set plain-English duration limits, configure custom recurrences, '
+          'configure custom recurrences, '
           'choose among the 4 Alert modes, search/edit/add/delete/activate up '
           'to 88 Preset Spoken Reminder Messages, assign #tags, or use '
           'two-step Delete -> Confirm Deletion.',

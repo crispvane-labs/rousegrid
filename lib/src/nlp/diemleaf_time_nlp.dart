@@ -1,10 +1,7 @@
 /// Diemleaf-compatible plain-text natural-language parsers for:
 /// 1. [EnglishNumberWordNormalizer]: digits or English words (`0..99999`,
 ///    ordinals `first..twelfth`, and spoken years like `twenty twenty seven`).
-/// 2. [PlainEnglishDurationParser]: plain-English word-only duration strings
-///    (`"one hour"`, `"forty five minutes"`, `"fourty five minutes"`,
-///    `"half an hour"`, `"one and a half hours"`) rejecting digits.
-/// 3. [MonthYearJumpParser]: `Jump to Month` & `Jump to Year` (`Time Travel`)
+/// 2. [MonthYearJumpParser]: `Jump to Month` & `Jump to Year` (`Time Travel`)
 ///    plain-text expressions (`"March"`, `"three"`, `"3"`, `"next month"`,
 ///    `"2027"`, `"twenty twenty seven"`, `"next year"`).
 class EnglishNumberWordNormalizer {
@@ -211,50 +208,6 @@ class EnglishNumberWordNormalizer {
       }
     }
     return null;
-  }
-}
-
-class PlainEnglishDurationParser {
-  const PlainEnglishDurationParser._();
-
-  static final RegExp _digitRegex = RegExp(r'\d');
-  static final RegExp _nonWordFilter = RegExp(r"[^A-Za-z\s\-']");
-  static final RegExp _normalizedChunkRegex = RegExp(
-    r'(\d+(?:\.\d+)?)\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w)\b',
-    caseSensitive: false,
-  );
-
-  /// Strips non-letter/space/hyphen/apostrophe characters so the Diemleaf
-  /// duration textbox accepts plain English words only.
-  static String filterPlainEnglishInput(String raw) =>
-      raw.replaceAll(_nonWordFilter, '');
-
-  /// Parses plain-English word duration into total positive minutes, or `null`.
-  static int? parseMinutes(String plainEnglishText) {
-    final trimmed = plainEnglishText.trim();
-    if (trimmed.isEmpty) return null;
-    if (_digitRegex.hasMatch(trimmed)) return null;
-
-    final normalized = EnglishNumberWordNormalizer.normalize(trimmed);
-    final matches = _normalizedChunkRegex.allMatches(normalized).toList();
-    if (matches.isEmpty) return null;
-
-    int totalMinutes = 0;
-    for (final m in matches) {
-      final amount = double.tryParse(m.group(1) ?? '');
-      if (amount == null) continue;
-      final unit = (m.group(2) ?? '').toLowerCase();
-      if (unit.startsWith('w')) {
-        totalMinutes += (amount * 7 * 1440).round();
-      } else if (unit.startsWith('d')) {
-        totalMinutes += (amount * 1440).round();
-      } else if (unit.startsWith('h')) {
-        totalMinutes += (amount * 60).round();
-      } else {
-        totalMinutes += amount.round();
-      }
-    }
-    return totalMinutes > 0 ? totalMinutes : null;
   }
 }
 

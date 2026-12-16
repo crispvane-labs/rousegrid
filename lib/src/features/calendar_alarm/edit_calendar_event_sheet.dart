@@ -15,13 +15,11 @@ class CalendarEventAlarmEditResult {
     required this.deleted,
     this.schedule,
     this.alertChoice,
-    this.recognizedDurationMinutes,
   });
 
   final bool deleted;
   final DailyAlarmSchedule? schedule;
   final DiemleafAlarmAlertChoice? alertChoice;
-  final int? recognizedDurationMinutes;
 }
 
 const List<MapEntry<int, String>> _weekRowDays = <MapEntry<int, String>>[
@@ -138,10 +136,6 @@ class _DiemleafCalendarEventEditorSheetState
   late final TextEditingController _titleController;
   late DateTime _startDate;
   late TimeOfDay _startTime;
-  late final TextEditingController _durationController;
-  int? _recognizedDurationMinutes;
-  late DateTime _endDate;
-  late TimeOfDay _endTime;
   String? _selectedZoneId;
 
   late AlarmRepeatPreset _repeatPreset;
@@ -213,23 +207,6 @@ class _DiemleafCalendarEventEditorSheetState
     _titleController = TextEditingController(text: s.effectiveTitle);
     _startDate = DailyAlarmSchedule.parseIsoDate(s.startDateIso) ?? today;
     _startTime = TimeOfDay(hour: s.hour, minute: s.minute);
-    _durationController = TextEditingController();
-    _recognizedDurationMinutes = null;
-
-    final defaultEndDt = DateTime(
-      _startDate.year,
-      _startDate.month,
-      _startDate.day,
-      _startTime.hour,
-      _startTime.minute,
-    ).add(const Duration(minutes: 30));
-    _endDate =
-        DailyAlarmSchedule.parseIsoDate(s.endDateIso) ??
-        DateTime(defaultEndDt.year, defaultEndDt.month, defaultEndDt.day);
-    _endTime = DailyAlarmSchedule.isValidTime(s.endHour, s.endMinute)
-        ? TimeOfDay(hour: s.endHour, minute: s.endMinute)
-        : TimeOfDay(hour: defaultEndDt.hour, minute: defaultEndDt.minute);
-    _recalculateEndFromStart();
     _selectedZoneId = s.zoneId;
 
     _repeatPreset = s.repeatPreset;
@@ -339,7 +316,6 @@ class _DiemleafCalendarEventEditorSheetState
     }
     _entryFocusNodes.clear();
     _titleController.dispose();
-    _durationController.dispose();
     _customIntervalController.dispose();
     _endOccurrencesController.dispose();
     _newTagController.dispose();
@@ -352,63 +328,6 @@ class _DiemleafCalendarEventEditorSheetState
     final period = t.hour >= 12 ? 'PM' : 'AM';
     final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
     return '$hh:$mm ($h12:$mm $period)';
-  }
-
-  void _recalculateEndFromStart() {
-    final startDt = DateTime(
-      _startDate.year,
-      _startDate.month,
-      _startDate.day,
-      _startTime.hour,
-      _startTime.minute,
-    );
-    if (_recognizedDurationMinutes != null) {
-      final nextEnd = startDt.add(
-        Duration(minutes: _recognizedDurationMinutes!),
-      );
-      _endDate = DateTime(nextEnd.year, nextEnd.month, nextEnd.day);
-      _endTime = TimeOfDay(hour: nextEnd.hour, minute: nextEnd.minute);
-      return;
-    }
-    final curEnd = DateTime(
-      _endDate.year,
-      _endDate.month,
-      _endDate.day,
-      _endTime.hour,
-      _endTime.minute,
-    );
-    if (!curEnd.isAfter(startDt)) {
-      final bumped = startDt.add(const Duration(minutes: 30));
-      _endDate = DateTime(bumped.year, bumped.month, bumped.day);
-      _endTime = TimeOfDay(hour: bumped.hour, minute: bumped.minute);
-    }
-  }
-
-  void _onDurationChanged(String raw) {
-    final filtered = PlainEnglishDurationParser.filterPlainEnglishInput(raw);
-    if (filtered != raw) {
-      _durationController.value = TextEditingValue(
-        text: filtered,
-        selection: TextSelection.collapsed(offset: filtered.length),
-      );
-    }
-    final mins = PlainEnglishDurationParser.parseMinutes(filtered);
-    setState(() {
-      _recognizedDurationMinutes = mins;
-      if (mins != null) {
-        final startDt = DateTime(
-          _startDate.year,
-          _startDate.month,
-          _startDate.day,
-          _startTime.hour,
-          _startTime.minute,
-        );
-        final endDt = startDt.add(Duration(minutes: mins));
-        _endDate = DateTime(endDt.year, endDt.month, endDt.day);
-        _endTime = TimeOfDay(hour: endDt.hour, minute: endDt.minute);
-      }
-      _errorMessage = null;
-    });
   }
 
   String _zoneDisplayLabel() {
@@ -601,27 +520,6 @@ class _DiemleafCalendarEventEditorSheetState
         ? DailyAlarmSchedule.defaultTitle
         : _titleController.text.trim();
 
-    final startDt = DateTime(
-      _startDate.year,
-      _startDate.month,
-      _startDate.day,
-      _startTime.hour,
-      _startTime.minute,
-    );
-    final endDt = DateTime(
-      _endDate.year,
-      _endDate.month,
-      _endDate.day,
-      _endTime.hour,
-      _endTime.minute,
-    );
-    if (endDt.isBefore(startDt)) {
-      setState(() {
-        _errorMessage = 'End date & time cannot be earlier than Start date & time.';
-      });
-      return;
-    }
-
     int resolvedInterval = 1;
     if (_repeatPreset == AlarmRepeatPreset.custom) {
       final parsedInt = EnglishNumberWordNormalizer.parseNumberOrWords(
@@ -675,9 +573,6 @@ class _DiemleafCalendarEventEditorSheetState
       isEnabled: _alertChoice.armsAlarm,
       title: cleanTitle,
       startDateIso: DailyAlarmSchedule.formatIsoDate(_startDate),
-      endDateIso: DailyAlarmSchedule.formatIsoDate(_endDate),
-      endHour: _endTime.hour,
-      endMinute: _endTime.minute,
       zoneId: _selectedZoneId,
       repeatPreset: _repeatPreset,
       customInterval: resolvedInterval,
@@ -703,7 +598,6 @@ class _DiemleafCalendarEventEditorSheetState
         deleted: false,
         schedule: updated,
         alertChoice: _alertChoice,
-        recognizedDurationMinutes: _recognizedDurationMinutes,
       ),
     );
   }
@@ -840,7 +734,6 @@ class _DiemleafCalendarEventEditorSheetState
                         if (picked != null && mounted) {
                           setState(() {
                             _startDate = picked;
-                            _recalculateEndFromStart();
                           });
                         }
                       },
@@ -879,7 +772,6 @@ class _DiemleafCalendarEventEditorSheetState
                         if (picked != null && mounted) {
                           setState(() {
                             _startTime = picked;
-                            _recalculateEndFromStart();
                           });
                         }
                       },
@@ -895,110 +787,7 @@ class _DiemleafCalendarEventEditorSheetState
             ),
             const SizedBox(height: 16),
 
-            // 3. Duration: empty textbox accepting plain English words only -> auto-updates End Date/Time
-            TextField(
-              key: const Key('calendar_event_duration_textfield'),
-              controller: _durationController,
-              onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
-              onChanged: _onDurationChanged,
-              decoration: InputDecoration(
-                labelText: 'Duration (plain English words)',
-                hintText: 'e.g. one hour, forty five minutes',
-                helperText: _recognizedDurationMinutes != null
-                    ? 'Auto-updated end date/time (+$_recognizedDurationMinutes minutes)'
-                    : 'Type duration in English words to auto-calculate end date & time',
-                helperMaxLines: 2,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // 4a. End Date & 4b. End Time
-            Text(
-              'End',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: OutlinedButton.icon(
-                      key: const Key('calendar_event_end_date_button'),
-                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                        isLight: isLight,
-                        isTapped: _isSheetButtonTapped(
-                          'calendar_event_end_date_button',
-                        ),
-                      ),
-                      onPressed: () async {
-                        _markSheetButtonTapped(
-                          'calendar_event_end_date_button',
-                        );
-                        RousegridKeyboardDismiss.hide(context);
-                        final picked = await showDiemleafDatePickerDialog(
-                          context: context,
-                          initialDate: _endDate,
-                        );
-                        if (picked != null && mounted) {
-                          setState(() {
-                            _endDate = picked;
-                            _errorMessage = null;
-                          });
-                        }
-                      },
-                      icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                      label: Text(
-                        DailyAlarmSchedule.formatMediumDate(_endDate),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: OutlinedButton.icon(
-                      key: const Key('calendar_event_end_time_button'),
-                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                        isLight: isLight,
-                        isTapped: _isSheetButtonTapped(
-                          'calendar_event_end_time_button',
-                        ),
-                      ),
-                      onPressed: () async {
-                        _markSheetButtonTapped(
-                          'calendar_event_end_time_button',
-                        );
-                        RousegridKeyboardDismiss.hide(context);
-                        final picked = await showDiemleafSetTimeDialog(
-                          context: context,
-                          initialTime: _endTime,
-                        );
-                        if (picked != null && mounted) {
-                          setState(() {
-                            _endTime = picked;
-                            _errorMessage = null;
-                          });
-                        }
-                      },
-                      icon: const Icon(Icons.access_time_outlined, size: 18),
-                      label: Text(
-                        _formatTimeLabel(_endTime),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // 5. Region / Time Zone
+            // 3. Region / Time Zone
             Text(
               'Region / Time Zone',
               style: theme.textTheme.labelLarge?.copyWith(

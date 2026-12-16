@@ -1027,23 +1027,9 @@ class PresetMessageController extends ChangeNotifier {
       return false;
     }
 
-    int nextEndHour = _dailySchedule.endHour;
-    int nextEndMinute = _dailySchedule.endMinute;
-    if (hour != null || minute != null) {
-      final startTotal = nextHour * 60 + nextMinute;
-      final endTotal = nextEndHour * 60 + nextEndMinute;
-      if (endTotal <= startTotal) {
-        final bumped = (startTotal + 30) % (24 * 60);
-        nextEndHour = bumped ~/ 60;
-        nextEndMinute = bumped % 60;
-      }
-    }
-
     _dailySchedule = _dailySchedule.copyWith(
       hour: nextHour,
       minute: nextMinute,
-      endHour: nextEndHour,
-      endMinute: nextEndMinute,
       isEnabled: nextEnabled,
     );
 
@@ -1114,13 +1100,11 @@ class PresetMessageController extends ChangeNotifier {
     return set.toList()..sort();
   }
 
-  /// Saves a full Diemleaf `'Edit Calendar Event'` alarm configuration,
-  /// updating [dailySchedule], [alarmOutputMode], optional [maxAlertMinutes],
-  /// and native OS scheduling atomically.
+  /// Saves a full Diemleaf `'Edit Alarm'` configuration, updating
+  /// [dailySchedule], [alarmOutputMode], and native OS scheduling atomically.
   Future<void> applyCalendarEventAlarmConfig({
     required DailyAlarmSchedule schedule,
     required DiemleafAlarmAlertChoice alertChoice,
-    int? recognizedDurationMinutes,
   }) async {
     if (!_isInitialized) {
       _mutatedBeforeInit.add('schedule');
@@ -1135,20 +1119,6 @@ class PresetMessageController extends ChangeNotifier {
         await _bridge.saveString(
           _alarmOutputModeStorageKey,
           mappedMode.storageValue,
-        );
-      } catch (_) {
-        // Non-fatal in headless test environments.
-      }
-    }
-
-    if (recognizedDurationMinutes != null &&
-        recognizedDurationMinutes >= AlertTimeLimitModel.minMinutes &&
-        recognizedDurationMinutes <= AlertTimeLimitModel.maxMinutes) {
-      _maxAlertMinutes = recognizedDurationMinutes;
-      try {
-        await _bridge.saveString(
-          _maxAlertMinutesStorageKey,
-          '$_maxAlertMinutes',
         );
       } catch (_) {
         // Non-fatal in headless test environments.

@@ -219,7 +219,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       await ctrl.applyCalendarEventAlarmConfig(
         schedule: result.schedule!,
         alertChoice: result.alertChoice!,
-        recognizedDurationMinutes: result.recognizedDurationMinutes,
       );
     }
   }

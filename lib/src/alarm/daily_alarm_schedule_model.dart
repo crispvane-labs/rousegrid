@@ -177,9 +177,6 @@ class DailyAlarmSchedule {
     this.isEnabled = false,
     this.title = defaultTitle,
     this.startDateIso,
-    this.endDateIso,
-    this.endHour = defaultEndHour,
-    this.endMinute = defaultEndMinute,
     this.zoneId,
     this.repeatPreset = AlarmRepeatPreset.daily,
     this.customInterval = 1,
@@ -199,8 +196,6 @@ class DailyAlarmSchedule {
 
   static const int defaultHour = 7;
   static const int defaultMinute = 0;
-  static const int defaultEndHour = 7;
-  static const int defaultEndMinute = 30;
   static const String defaultTitle = 'Daily Wake-Up Alarm';
   static const int maxUserOccurrenceCount = 54750;
 
@@ -209,9 +204,6 @@ class DailyAlarmSchedule {
   final bool isEnabled;
   final String title;
   final String? startDateIso;
-  final String? endDateIso;
-  final int endHour;
-  final int endMinute;
   final String? zoneId;
   final AlarmRepeatPreset repeatPreset;
   final int customInterval;
@@ -290,10 +282,6 @@ class DailyAlarmSchedule {
     String? title,
     String? startDateIso,
     bool clearStartDate = false,
-    String? endDateIso,
-    bool clearEndDate = false,
-    int? endHour,
-    int? endMinute,
     String? zoneId,
     bool clearZoneId = false,
     AlarmRepeatPreset? repeatPreset,
@@ -318,9 +306,6 @@ class DailyAlarmSchedule {
       isEnabled: isEnabled ?? this.isEnabled,
       title: title ?? this.title,
       startDateIso: clearStartDate ? null : (startDateIso ?? this.startDateIso),
-      endDateIso: clearEndDate ? null : (endDateIso ?? this.endDateIso),
-      endHour: endHour ?? this.endHour,
-      endMinute: endMinute ?? this.endMinute,
       zoneId: clearZoneId ? null : (zoneId ?? this.zoneId),
       repeatPreset: repeatPreset ?? this.repeatPreset,
       customInterval: customInterval ?? this.customInterval,
@@ -711,9 +696,6 @@ class DailyAlarmSchedule {
     'isEnabled': isEnabled,
     'title': title,
     if (startDateIso != null) 'startDateIso': startDateIso,
-    if (endDateIso != null) 'endDateIso': endDateIso,
-    'endHour': endHour,
-    'endMinute': endMinute,
     if (zoneId != null) 'zoneId': zoneId,
     'repeatPreset': repeatPreset.storageKey,
     'customInterval': customInterval,
@@ -741,19 +723,12 @@ class DailyAlarmSchedule {
       final m = map['minute'];
       final en = map['isEnabled'];
       if (h is int && m is int && isValidTime(h, m)) {
-        final rawEndH = map['endHour'];
-        final rawEndM = map['endMinute'];
-        final validEnd =
-            rawEndH is int && rawEndM is int && isValidTime(rawEndH, rawEndM);
         return DailyAlarmSchedule(
           hour: h,
           minute: m,
           isEnabled: en is bool ? en : false,
           title: (map['title'] as String?) ?? defaultTitle,
           startDateIso: map['startDateIso'] as String?,
-          endDateIso: map['endDateIso'] as String?,
-          endHour: validEnd ? rawEndH : defaultEndHour,
-          endMinute: validEnd ? rawEndM : defaultEndMinute,
           zoneId: map['zoneId'] as String?,
           repeatPreset: AlarmRepeatPreset.fromStorage(
             map['repeatPreset'] as String?,
@@ -828,9 +803,6 @@ class DailyAlarmSchedule {
           other.isEnabled == isEnabled &&
           other.title == title &&
           other.startDateIso == startDateIso &&
-          other.endDateIso == endDateIso &&
-          other.endHour == endHour &&
-          other.endMinute == endMinute &&
           other.zoneId == zoneId &&
           other.repeatPreset == repeatPreset &&
           other.customInterval == customInterval &&
@@ -854,9 +826,6 @@ class DailyAlarmSchedule {
     isEnabled,
     title,
     startDateIso,
-    endDateIso,
-    endHour,
-    endMinute,
     zoneId,
     repeatPreset,
     customInterval,
