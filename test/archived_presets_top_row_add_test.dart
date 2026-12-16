@@ -98,7 +98,7 @@ void main() {
             lessThanOrEqualTo(tester.getRect(emptyNote).top),
           );
 
-          // Tap Add at the top row -> triggers new Preset Spoken Reminder Message textbox + Set Active, Clear Text, Save buttons!
+          // Tap Add at the top row -> triggers new Preset Spoken Reminder Message textbox + Set Active, Save, and Delete buttons (no Clear Text or duplicate Add inside Archived Preset Reminders).
           await tester.tap(topAddBtn);
           await tester.pumpAndSettle();
 
@@ -107,18 +107,20 @@ void main() {
           final setActive1 = find.byKey(
             const Key('set_active_preset_button_1'),
           );
-          final clearText1 = find.byKey(
-            const Key('clear_preset_text_button_1'),
-          );
           final save1 = find.byKey(const Key('save_preset_entry_button_1'));
+          final del1 = find.byKey(const Key('delete_preset_message_button_1'));
 
           await tester.ensureVisible(setActive1);
           await tester.pumpAndSettle();
 
           expect(newField, findsOneWidget);
           expect(setActive1, findsOneWidget);
-          expect(clearText1, findsOneWidget);
           expect(save1, findsOneWidget);
+          expect(del1, findsOneWidget);
+          expect(
+            find.byKey(const Key('clear_preset_text_button_1')),
+            findsNothing,
+          );
           expect(
             find.byKey(const Key('add_preset_message_button_1')),
             findsNothing,
@@ -130,20 +132,14 @@ void main() {
             lessThanOrEqualTo(tester.getRect(newField).top),
           );
 
-          // Associated buttons sit side-by-side in order: Set Active -> Clear Text -> Save.
+          // Associated buttons sit side-by-side in order: Set Active -> Save -> Delete.
           final setActiveRect = tester.getRect(setActive1);
-          final clearRect = tester.getRect(clearText1);
           final saveRect = tester.getRect(save1);
-          expect(setActiveRect.left, lessThan(clearRect.left));
-          expect(clearRect.left, lessThan(saveRect.left));
+          final delRect = tester.getRect(del1);
+          expect(setActiveRect.left, lessThan(saveRect.left));
+          expect(saveRect.left, lessThan(delRect.left));
 
-          // Test Clear Text and Save on the newly triggered archived preset textbox.
-          await tester.enterText(newField, 'Temporary draft text');
-          await tester.pumpAndSettle();
-          await tester.tap(clearText1);
-          await tester.pumpAndSettle();
-          expect(ctrl.draftEntries[1].text, isEmpty);
-
+          // Save the newly triggered archived preset textbox.
           const archivedSavedMsg =
               'No coffee before 9 AM — hydrate with 500 ml water first.';
           await tester.enterText(newField, archivedSavedMsg);

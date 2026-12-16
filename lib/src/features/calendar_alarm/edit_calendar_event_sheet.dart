@@ -1389,34 +1389,35 @@ class _DiemleafCalendarEventEditorSheetState
                   ),
                 ),
               ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: OutlinedButton(
-                  key: Key('clear_preset_text_button_$entryIndex'),
-                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                    isLight: isLight,
-                    isTapped: _isSheetButtonTapped(
-                      'clear_preset_text_button_$entryIndex',
+              if (isPrimaryActiveSlot)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton(
+                    key: Key('clear_preset_text_button_$entryIndex'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: _isSheetButtonTapped(
+                        'clear_preset_text_button_$entryIndex',
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 10,
-                    ),
+                    onPressed: ctrl.isBusy
+                        ? null
+                        : () {
+                            _markSheetButtonTapped(
+                              'clear_preset_text_button_$entryIndex',
+                            );
+                            ctrl.updateDraftMessageAt(entryIndex, '');
+                            if (_errorMessage != null) {
+                              setState(() => _errorMessage = null);
+                            }
+                          },
+                    child: const Text('Clear Text'),
                   ),
-                  onPressed: ctrl.isBusy
-                      ? null
-                      : () {
-                          _markSheetButtonTapped(
-                            'clear_preset_text_button_$entryIndex',
-                          );
-                          ctrl.updateDraftMessageAt(entryIndex, '');
-                          if (_errorMessage != null) {
-                            setState(() => _errorMessage = null);
-                          }
-                        },
-                  child: const Text('Clear Text'),
                 ),
-              ),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: OutlinedButton(
