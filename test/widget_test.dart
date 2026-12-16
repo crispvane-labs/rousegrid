@@ -153,7 +153,7 @@ void main() {
         findsWidgets,
       );
 
-      // Close 'Edit Alarm' sheet and confirm homescreen summary displays the saved message.
+      // Close 'Edit Alarm' sheet and confirm homescreen Currently Active Alarm Message box is removed (Batch 6 Item 7/17).
       final closeSheetBtn = find.byKey(
         const Key('close_edit_calendar_event_button'),
       );
@@ -161,8 +161,16 @@ void main() {
       await tester.tap(closeSheetBtn);
       await tester.pumpAndSettle();
       expect(
-        find.text('刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。'),
-        findsOneWidget,
+        controller.activeSavedMessage,
+        '刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。',
+      );
+      expect(
+        find.byKey(const Key('saved_message_summary_text')),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Currently Active Alarm Message'),
+        findsNothing,
       );
 
       // 6. Open unified Settings -> Light or Dark mode -> switch Dark/Light chips and verify narrow mobile portrait layout (390x844).

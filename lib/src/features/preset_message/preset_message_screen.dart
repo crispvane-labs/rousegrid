@@ -8,7 +8,6 @@ import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../interop/preset_markdown_codec.dart';
-import '../../voice/language_detector.dart';
 import '../calendar_alarm/edit_calendar_event_sheet.dart';
 import '../settings/rousegrid_settings_screen.dart';
 import '../../theme/keyboard_dismiss_helper.dart';
@@ -1157,43 +1156,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                       ),
                     ),
                   ],
-
-                  const SizedBox(height: 16),
-
-                  // Saved Active Preset Summary (edit presets via Edit Alarm)
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            ctrl.savedMessages.length > 1
-                                ? 'Currently Active Alarm Message (${ctrl.savedMessages.length - 1} archived)'
-                                : 'Currently Active Alarm Message',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            ctrl.savedMessage,
-                            key: const Key('saved_message_summary_text'),
-                            textDirection:
-                                LanguageDetector.detect(ctrl.savedMessage).isRtl
-                                    ? TextDirection.rtl
-                                    : TextDirection.ltr,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
 
                   const SizedBox(height: 16),
 

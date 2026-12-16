@@ -182,7 +182,7 @@ void main() {
         expect(del1, findsNothing);
         expect(firstField, findsOneWidget);
 
-        // Close Edit Alarm and verify homescreen active summary card remains intact.
+        // Close Edit Alarm and verify homescreen Currently Active Alarm Message box is removed (Batch 6 Item 7/17).
         final closeBtn = find.byKey(
           const Key('close_edit_calendar_event_button'),
         );
@@ -191,8 +191,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('saved_message_summary_text')),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.textContaining('Currently Active Alarm Message'), findsNothing);
         ctrl.dispose();
       },
     );

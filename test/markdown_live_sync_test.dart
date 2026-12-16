@@ -153,8 +153,12 @@ title: Rousegrid_Alarm_Preset_Spoken_Reminder_Message
         ]);
         expect(controller.draftEntries.length, 1);
         expect(
-          find.text('Updated externally in Google Drive under 1 second!'),
-          findsWidgets,
+          controller.draftEntries.first.text,
+          'Updated externally in Google Drive under 1 second!',
+        );
+        expect(
+          find.byKey(const Key('saved_message_summary_text')),
+          findsNothing,
         );
 
         // 4. Reset back to default device Documents folder.

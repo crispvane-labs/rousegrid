@@ -128,10 +128,12 @@ void main() {
             'Stop! Drink 500 ml of pure water before touching the coffee machine. #hydration',
           );
           expect(
-            find.text(
-              'Stop! Drink 500 ml of pure water before touching the coffee machine. #hydration',
-            ),
-            findsOneWidget,
+            find.byKey(const Key('saved_message_summary_text')),
+            findsNothing,
+          );
+          expect(
+            find.textContaining('Currently Active Alarm Message'),
+            findsNothing,
           );
 
           ctrl.dispose();
