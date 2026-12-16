@@ -102,6 +102,7 @@ class PresetMessageController extends ChangeNotifier {
   DeviceTimeZoneInfo _deviceTimeZoneInfo = DeviceTimeZoneInfo.fromSystemClock();
   FocusDndStatus _focusDndStatus = const FocusDndStatus(isActive: false);
   MarkdownSyncStatus _markdownSyncStatus = const MarkdownSyncStatus();
+  bool _isMarkdownSyncNowTapped = false;
   int _clockZoneSyncGeneration = 0;
   bool _isDisposed = false;
 
@@ -113,6 +114,7 @@ class PresetMessageController extends ChangeNotifier {
   List<String> get savedMessages => List<String>.unmodifiable(_savedMessages);
   bool get isAtMaxPresetMessages =>
       _draftEntries.length >= PresetMessageModel.maxPresetMessages;
+  bool get isMarkdownSyncNowTapped => _isMarkdownSyncNowTapped;
   String get presetSearchQuery => _presetSearchQuery;
 
   /// Returns the zero-based indices into [draftEntries] matching
@@ -625,6 +627,7 @@ class PresetMessageController extends ChangeNotifier {
       );
       final picked = await _bridge.chooseMarkdownSyncFolder(seedMarkdown: seed);
       if (picked == null) return;
+      _isMarkdownSyncNowTapped = false;
       _markdownSyncStatus = picked;
       final content = picked.markdownContent;
       if (content != null) {
@@ -658,6 +661,7 @@ class PresetMessageController extends ChangeNotifier {
         _savedMessages,
         activeIndex: savedActivePresetIndex,
       );
+      _isMarkdownSyncNowTapped = false;
       _markdownSyncStatus = await _bridge.resetMarkdownSyncFolderToDefault(
         markdown: md,
       );
@@ -672,8 +676,14 @@ class PresetMessageController extends ChangeNotifier {
   }
 
   /// Runs an immediate bidirectional Markdown check & sync with the active
-  /// `Documents` or Cloud Drive folder.
-  Future<void> syncMarkdownPresetNow() async {
+  /// `Documents` or Cloud Drive folder. When [triggeredByUserTap] is `true`,
+  /// marks the `'Sync Now'` button as actively tapped so it displays dynamic
+  /// inverted monochrome styling in Light and Dark modes.
+  Future<void> syncMarkdownPresetNow({bool triggeredByUserTap = false}) async {
+    if (triggeredByUserTap) {
+      _isMarkdownSyncNowTapped = true;
+      if (!_isDisposed) notifyListeners();
+    }
     try {
       final seed = PresetMarkdownCodec.serializeMessages(
         _savedMessages,
@@ -773,6 +783,7 @@ class PresetMessageController extends ChangeNotifier {
   void updateDraftMessageAt(int index, String value) {
     if (index < 0 || index >= _draftEntries.length) return;
     if (!_isInitialized) _mutatedBeforeInit.add('message');
+    _isMarkdownSyncNowTapped = false;
     _activeEntryIndex = index;
     final entry = _draftEntries[index];
     _draftEntries[index] = entry.copyWith(text: value);
@@ -1180,6 +1191,7 @@ class PresetMessageController extends ChangeNotifier {
     if (!_isInitialized) _mutatedBeforeInit.add('schedule');
     _dailySchedule = const DailyAlarmSchedule();
     _osSchedulePermissionDenied = false;
+    _isMarkdownSyncNowTapped = false;
     _statusIsWarning = false;
     _statusBanner =
         'Deleted scheduled alarm event and reset wake-up clock to default 07:00 (disarmed).';
@@ -1487,6 +1499,7 @@ class PresetMessageController extends ChangeNotifier {
     _alarmOutputMode = AlarmOutputMode.audibleOnly;
     _dailySchedule = const DailyAlarmSchedule();
     _osSchedulePermissionDenied = false;
+    _isMarkdownSyncNowTapped = false;
     _statusIsWarning = false;
     _statusBanner =
         'Cleared cached neural audio, stored API key, and local alarm settings.';

@@ -455,4 +455,55 @@ class RousegridMonochromeTheme {
       ),
     );
   }
+
+  /// Builds the dynamic monochrome [ButtonStyle] for `'Markdown Notes Folder & Live Sync'`
+  /// `'Sync Now'` buttons:
+  /// - When tapped/active (`isTappedActive == true`) or pressed:
+  ///   - **Light Mode:** `#000000` black background, `#FFFFFF` white `1.5` px button outline, `#FFFFFF` white text & icon.
+  ///   - **Dark Mode:** `#FFFFFF` white background, `#000000` black `1.5` px button outline, `#000000` black text & icon.
+  /// - Dynamically updates across live Light/Dark mode transitions.
+  static ButtonStyle markdownSyncNowButtonStyle({
+    required bool isLight,
+    required bool isTappedActive,
+  }) {
+    Set<WidgetState> withActive(Set<WidgetState> states) => <WidgetState>{
+      ...states,
+      if (isTappedActive) WidgetState.selected,
+    };
+
+    return ButtonStyle(
+      elevation: const WidgetStatePropertyAll<double>(0),
+      shadowColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+      surfaceTintColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+      overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+      minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
+      shape: WidgetStatePropertyAll<OutlinedBorder>(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      backgroundColor: WidgetStateProperty.resolveWith<Color>(
+        (states) => resolveDynamicButtonContainer(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith<Color>(
+        (states) => resolveDynamicButtonForeground(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      iconColor: WidgetStateProperty.resolveWith<Color>(
+        (states) => resolveDynamicButtonForeground(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+      side: WidgetStateProperty.resolveWith<BorderSide>(
+        (states) => resolveDynamicButtonSide(
+          isLight: isLight,
+          states: withActive(states),
+        ),
+      ),
+    );
+  }
 }

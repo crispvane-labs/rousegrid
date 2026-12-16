@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../interop/preset_markdown_codec.dart';
 import '../../search/boolean_query_engine.dart';
+import '../../theme/rousegrid_monochrome_theme.dart';
 import '../preset_message/preset_message_controller.dart';
 import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import 'rousegrid_settings_catalog.dart';
@@ -639,17 +640,29 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                         label: const Text('Reset to Local Default'),
                       ),
                     ),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: OutlinedButton.icon(
-                      key: const Key('settings_markdown_sync_now_button'),
-                      onPressed: isRinging
-                          ? null
-                          : () {
-                              ctrl.syncMarkdownPresetNow();
-                            },
-                      icon: const Icon(Icons.sync),
-                      label: const Text('Sync Now'),
+                  Semantics(
+                    button: true,
+                    selected: ctrl.isMarkdownSyncNowTapped,
+                    label: 'Sync Now',
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: OutlinedButton.icon(
+                        key: const Key('settings_markdown_sync_now_button'),
+                        style:
+                            RousegridMonochromeTheme.markdownSyncNowButtonStyle(
+                              isLight: theme.brightness == Brightness.light,
+                              isTappedActive: ctrl.isMarkdownSyncNowTapped,
+                            ),
+                        onPressed: isRinging
+                            ? null
+                            : () {
+                                ctrl.syncMarkdownPresetNow(
+                                  triggeredByUserTap: true,
+                                );
+                              },
+                        icon: const Icon(Icons.sync),
+                        label: const Text('Sync Now'),
+                      ),
                     ),
                   ),
                 ],
