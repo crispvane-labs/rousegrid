@@ -129,26 +129,24 @@ void main() {
           findsNothing,
         );
 
-        // Tap Add below 1st textbox -> creates 2nd textbox with Add and Delete next to each other.
+        // Tap Add below 1st textbox -> creates 2nd textbox inside Archived Preset Reminders with Delete and NO duplicate per-entry Add button.
         await tester.tap(add0);
         await tester.pumpAndSettle();
 
         final secondField = find.byKey(const Key('preset_message_textfield_1'));
-        final add1 = find.byKey(const Key('add_preset_message_button_1'));
         final del1 = find.byKey(const Key('delete_preset_message_button_1'));
-        await tester.ensureVisible(add1);
+        await tester.ensureVisible(del1);
         expect(secondField, findsOneWidget);
-        expect(add1, findsOneWidget);
+        expect(
+          find.byKey(const Key('add_preset_message_button_1')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('archived_presets_top_add_button')),
+          findsOneWidget,
+        );
         expect(del1, findsOneWidget);
         expect(tester.getSize(del1).height, greaterThanOrEqualTo(48));
-        final add1TopLeft = tester.getTopLeft(add1);
-        final del1TopLeft = tester.getTopLeft(del1);
-        expect(
-          del1TopLeft.dy > add1TopLeft.dy ||
-              (del1TopLeft.dy == add1TopLeft.dy &&
-                  del1TopLeft.dx > add1TopLeft.dx),
-          isTrue,
-        );
 
         // Type in 2nd textbox and save both messages.
         await tester.ensureVisible(secondField);

@@ -119,6 +119,10 @@ void main() {
           expect(setActive1, findsOneWidget);
           expect(clearText1, findsOneWidget);
           expect(save1, findsOneWidget);
+          expect(
+            find.byKey(const Key('add_preset_message_button_1')),
+            findsNothing,
+          );
 
           // Top-row Add button sits strictly above the newly triggered textbox.
           expect(

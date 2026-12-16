@@ -1446,43 +1446,46 @@ class _DiemleafCalendarEventEditorSheetState
                   child: const Text('Save'),
                 ),
               ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: OutlinedButton.icon(
-                  key: Key('add_preset_message_button_$entryIndex'),
-                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                    isLight: isLight,
-                    isTapped: _isSheetButtonTapped(
-                      'add_preset_message_button_$entryIndex',
+              if (isPrimaryActiveSlot)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton.icon(
+                    key: Key('add_preset_message_button_$entryIndex'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: _isSheetButtonTapped(
+                        'add_preset_message_button_$entryIndex',
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                  ),
-                  onPressed: ctrl.isAtMaxPresetMessages
-                      ? null
-                      : () {
-                          _markSheetButtonTapped(
-                            'add_preset_message_button_$entryIndex',
-                          );
-                          final newId = ctrl.addPresetMessageAfter(entryIndex);
-                          if (newId == null) return;
-                          if (!_archivedPresetsExpanded) {
-                            setState(() {
-                              _archivedPresetsExpanded = true;
-                            });
-                          }
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) {
-                              _entryFocusNodes[newId]?.requestFocus();
+                    onPressed: ctrl.isAtMaxPresetMessages
+                        ? null
+                        : () {
+                            _markSheetButtonTapped(
+                              'add_preset_message_button_$entryIndex',
+                            );
+                            final newId = ctrl.addPresetMessageAfter(
+                              entryIndex,
+                            );
+                            if (newId == null) return;
+                            if (!_archivedPresetsExpanded) {
+                              setState(() {
+                                _archivedPresetsExpanded = true;
+                              });
                             }
-                          });
-                        },
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add'),
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted) {
+                                _entryFocusNodes[newId]?.requestFocus();
+                              }
+                            });
+                          },
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add'),
+                  ),
                 ),
-              ),
               if (!isPrimaryActiveSlot && ctrl.draftEntries.length > 1)
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
