@@ -129,7 +129,7 @@ object RousegridAlarmScheduler {
         pi.cancel()
     }
 
-    fun rescheduleStoredDailyAlarmIfEnabled(context: Context, fromFiredReceiver: Boolean = false) {
+    fun rescheduleStoredDailyAlarmIfEnabled(context: Context) {
         try {
             val prefs = deviceProtectedContext(context)
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -138,12 +138,6 @@ object RousegridAlarmScheduler {
             val enabled = json.optBoolean("isEnabled", false)
             val hour = json.optInt("hour", -1)
             val minute = json.optInt("minute", -1)
-            val repeatPreset = json.optString("repeatPreset", "DAILY")
-            val startDateIso = json.optString("startDateIso", "")
-            if (fromFiredReceiver && repeatPreset == "NONE" && startDateIso.isNotBlank()) {
-                cancelDailyAlarm(context)
-                return
-            }
             if (enabled && hour in 0..23 && minute in 0..59) {
                 scheduleNextDailyAlarm(context, hour, minute)
             }

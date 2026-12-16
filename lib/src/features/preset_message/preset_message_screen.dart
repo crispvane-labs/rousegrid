@@ -1101,15 +1101,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   : FontWeight.w400,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Schedule: ${ctrl.dailySchedule.repeatSummaryLabel}',
-                            key: const Key('scheduled_repeat_summary_text'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
                           if (ctrl.dailySchedule.tags.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text(

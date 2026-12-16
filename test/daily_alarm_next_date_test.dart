@@ -38,24 +38,24 @@ void main() {
         minute: 30,
         isEnabled: true,
         startDateIso: '2027-01-15',
-        repeatPreset: AlarmRepeatPreset.none,
       );
       expect(
         futureEvent.formatNextAlarmDateLabel(DateTime(2026, 12, 16, 12, 0)),
         'Fri, 15 Jan 2027',
       );
 
-      // Past one-time schedule with no remaining occurrences -> marks anchor date Completed.
-      const pastOneTime = DailyAlarmSchedule(
+      // Anchor date in the past (`2026-12-10`) advances to next upcoming daily wake-up date (`Thu, 17 Dec 2026` when now is Wed 12:00 PM).
+      const pastAnchorSchedule = DailyAlarmSchedule(
         hour: 6,
         minute: 30,
         isEnabled: true,
         startDateIso: '2026-12-10',
-        repeatPreset: AlarmRepeatPreset.none,
       );
       expect(
-        pastOneTime.formatNextAlarmDateLabel(DateTime(2026, 12, 16, 12, 0)),
-        'Thu, 10 Dec 2026 (Completed)',
+        pastAnchorSchedule.formatNextAlarmDateLabel(
+          DateTime(2026, 12, 16, 12, 0),
+        ),
+        'Thu, 17 Dec 2026',
       );
     });
 
@@ -130,7 +130,6 @@ void main() {
             hour: 6,
             minute: 15,
             startDateIso: '2027-01-15',
-            repeatPreset: AlarmRepeatPreset.daily,
           ),
           alertChoice: DiemleafAlarmAlertChoice.noAlert,
         );

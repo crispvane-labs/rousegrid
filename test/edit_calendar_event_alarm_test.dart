@@ -41,46 +41,36 @@ void main() {
       );
     });
 
-    test('evaluates custom weekly weekday cubes, bounded occurrence limits, and JSON persistence', () {
-      final monWedFri = DailyAlarmSchedule(
+    test('evaluates start date scheduling and JSON persistence without Repeat fields', () {
+      const futureSchedule = DailyAlarmSchedule(
         hour: 6,
         minute: 30,
         isEnabled: true,
         title: 'Hydrate Before Coffee',
-        startDateIso: '2026-12-14', // Monday
-        repeatPreset: AlarmRepeatPreset.custom,
-        customInterval: 1,
-        customUnit: AlarmCustomUnit.week,
-        customWeekDays: const <int>[
-          DateTime.monday,
-          DateTime.wednesday,
-          DateTime.friday,
-        ],
-        endMode: AlarmRepeatEndMode.afterOccurrences,
-        endOccurrences: 2,
-        tags: const <String>['morning', 'water'],
+        startDateIso: '2026-12-20',
+        tags: <String>['morning', 'water'],
       );
 
-      // Monday 07:00 is after 1st occurrence (Mon Dec 14 06:30); 2nd occurrence is Wed Dec 16 06:30.
+      // Before startDateIso (Dec 14 -> targets future start date Dec 20 06:30).
       expect(
-        monWedFri.nextOccurrenceOrNullAfter(DateTime(2026, 12, 14, 7, 0)),
-        DateTime(2026, 12, 16, 6, 30),
+        futureSchedule.nextOccurrenceOrNullAfter(DateTime(2026, 12, 14, 7, 0)),
+        DateTime(2026, 12, 20, 6, 30),
       );
-      // After Wed Dec 16 06:31, all 2 occurrences have elapsed -> returns null.
+      // After Dec 20 06:31 -> advances cleanly to the next daily wake-up occurrence (Dec 21 06:30).
       expect(
-        monWedFri.nextOccurrenceOrNullAfter(DateTime(2026, 12, 16, 6, 31)),
-        isNull,
+        futureSchedule.nextOccurrenceOrNullAfter(DateTime(2026, 12, 20, 6, 31)),
+        DateTime(2026, 12, 21, 6, 30),
       );
 
       final roundTripped = DailyAlarmSchedule.fromStorageJson(
-        monWedFri.toStorageJson(),
+        futureSchedule.toStorageJson(),
       );
-      expect(roundTripped, monWedFri);
+      expect(roundTripped, futureSchedule);
       expect(roundTripped.effectiveTitle, 'Hydrate Before Coffee');
     });
 
     testWidgets(
-      'opens Diemleaf Edit Alarm sheet without Pinned, Duration, or End date/time controls, auto-highlights Set Time number pad, saves alert & tags, and supports two-step Confirm Deletion',
+      'opens Diemleaf Edit Alarm sheet without Pinned, Duration, End date/time, or Repeat controls, auto-highlights Set Time number pad, saves alert & tags, and supports two-step Confirm Deletion',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1344, 2992);
         tester.view.devicePixelRatio = 2.625;
@@ -183,7 +173,7 @@ void main() {
         await tester.tap(find.byKey(const Key('diemleaf_set_time_ok_button')));
         await tester.pumpAndSettle();
 
-        // 4. Verify Duration and End date/time controls are completely removed.
+        // 4. Verify Duration, End date/time, and Repeat controls are completely removed.
         expect(
           find.byKey(const Key('calendar_event_duration_textfield')),
           findsNothing,
@@ -196,6 +186,15 @@ void main() {
           find.byKey(const Key('calendar_event_end_time_button')),
           findsNothing,
         );
+        expect(
+          find.byKey(const Key('calendar_event_repeat_dropdown')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('calendar_event_repeat_config_card')),
+          findsNothing,
+        );
+        expect(find.text('Repeat'), findsNothing);
 
         // 5. Select "Notify with alarm & vibration" in Diemleaf 4-button Alerts selector.
         final vibrateAlertBtn = find.byKey(

@@ -444,7 +444,7 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
               _buildBodyText(
                 theme,
                 'Scheduled Wake-Up Alarm: '
-                '${ctrl.dailySchedule.isEnabled ? 'Armed for ${ctrl.dailySchedule.combinedTimeLabel} (${ctrl.dailySchedule.repeatSummaryLabel})' : 'Off (${ctrl.dailySchedule.combinedTimeLabel})'}\n'
+                '${ctrl.dailySchedule.isEnabled ? 'Armed for ${ctrl.dailySchedule.combinedTimeLabel}' : 'Off (${ctrl.dailySchedule.combinedTimeLabel})'}\n'
                 'Alarm Output Mode: ${ctrl.alarmOutputMode.title}\n'
                 'Synced Phone Volume: ${ctrl.deviceVolumePercent}%\n'
                 'Focus / Do Not Disturb Limit: '

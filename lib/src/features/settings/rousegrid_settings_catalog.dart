@@ -384,16 +384,15 @@ class RousegridSettingsCatalog {
           'AROUND(N), #tags, and lang: qualifiers.',
     ),
     RousegridHowToGuideEntry(
-      id: 'edit_calendar_event_and_recurrence_scheduling',
-      title: 'Edit Alarm & Recurrence Scheduling',
-      tags: ['calendar', 'schedule', 'repeat', 'time-travel', 'preset'],
+      id: 'edit_alarm_scheduling',
+      title: 'Edit Alarm Scheduling',
+      tags: ['calendar', 'schedule', 'time-travel', 'preset'],
       body:
           'Tap Edit Alarm (or the alarm date/time) in Daily Wake-Up Alarm '
           'to open the integrated Diemleaf alarm & preset message editor: '
           'enter '
           'times via the auto-highlighted Set Time number pad, jump across '
           'months/years via Time Travel (e.g., "Dec 2027" or "+2 weeks"), '
-          'configure custom recurrences, '
           'choose among the 4 Alert modes, search/edit/add/delete/activate up '
           'to 88 Preset Spoken Reminder Messages, assign #tags, or use '
           'two-step Delete -> Confirm Deletion.',

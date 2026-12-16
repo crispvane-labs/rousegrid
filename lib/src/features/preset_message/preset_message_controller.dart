@@ -1167,7 +1167,7 @@ class PresetMessageController extends ChangeNotifier {
             _statusIsWarning = false;
             _statusBanner =
                 'Saved alarm event "${_dailySchedule.effectiveTitle}" for '
-                '${_dailySchedule.combinedTimeLabel} (${_dailySchedule.repeatSummaryLabel}).';
+                '${_dailySchedule.combinedTimeLabel}.';
           }
         } catch (_) {
           _osSchedulePermissionDenied = false;
