@@ -127,8 +127,18 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          // 1. Only ONE Preset Spoken Reminder Message textbox is rendered on the homescreen!
+          // Homescreen has zero preset message textboxes; preset controls are integrated inside Edit Alarm.
           final activeField = find.byKey(const Key('preset_message_textfield'));
+          expect(activeField, findsNothing);
+
+          final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+          await tester.ensureVisible(editAlarmBtn);
+          await tester.tap(editAlarmBtn);
+          await tester.pumpAndSettle();
+
+          // 1. Only ONE Preset Spoken Reminder Message textbox is rendered at top level in Edit Alarm!
+          await tester.ensureVisible(activeField);
+          await tester.pumpAndSettle();
           expect(activeField, findsOneWidget);
           expect(
             find.byKey(const Key('preset_message_textfield_1')),

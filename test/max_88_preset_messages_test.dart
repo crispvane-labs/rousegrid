@@ -111,6 +111,15 @@ void main() {
         await tester.pumpWidget(RousegridApp(controller: ctrl));
         await tester.pumpAndSettle();
 
+        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+        await tester.ensureVisible(editAlarmBtn);
+        await tester.tap(editAlarmBtn);
+        await tester.pumpAndSettle();
+
+        final add0 = find.byKey(const Key('add_preset_message_button_0'));
+        await tester.ensureVisible(add0);
+        await tester.pumpAndSettle();
+
         expect(find.textContaining('88 / 88 presets'), findsOneWidget);
         expect(
           find.byKey(const Key('max_preset_messages_limit_note_0')),
@@ -118,8 +127,6 @@ void main() {
         );
 
         // Primary Add button is disabled at 88 / 88.
-        final add0 = find.byKey(const Key('add_preset_message_button_0'));
-        await tester.ensureVisible(add0);
         final ButtonStyleButton addBtnWidgetAt88 =
             tester.widget<ButtonStyleButton>(add0);
         expect(addBtnWidgetAt88.onPressed, isNull);

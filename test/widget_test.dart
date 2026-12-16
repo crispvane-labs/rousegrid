@@ -40,8 +40,18 @@ void main() {
       expect(find.textContaining('Auto-Personalized Voice:'), findsNothing);
       expect(controller.detectedLanguage.bcp47Tag, 'en-AU');
 
+      // Preset editor controls now live inside 'Edit Alarm' rather than on the homescreen.
+      expect(find.byKey(const Key('preset_message_textfield')), findsNothing);
+      final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+      await tester.ensureVisible(editAlarmBtn);
+      expect(find.text('Edit Alarm'), findsOneWidget);
+      await tester.tap(editAlarmBtn);
+      await tester.pumpAndSettle();
+
       final saveFinder = find.byKey(const Key('save_preset_button'));
       final previewFinder = find.byKey(const Key('preview_voice_button'));
+      await tester.ensureVisible(saveFinder);
+      await tester.pumpAndSettle();
       expect(tester.getSize(saveFinder).height, greaterThanOrEqualTo(48));
       expect(tester.getSize(previewFinder).height, greaterThanOrEqualTo(48));
       expect(find.text('Preview Voice'), findsOneWidget);
@@ -127,6 +137,18 @@ void main() {
       expect(
         find.text('刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。'),
         findsWidgets,
+      );
+
+      // Close 'Edit Alarm' sheet and confirm homescreen summary displays the saved message.
+      final closeSheetBtn = find.byKey(
+        const Key('close_edit_calendar_event_button'),
+      );
+      await tester.ensureVisible(closeSheetBtn);
+      await tester.tap(closeSheetBtn);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。'),
+        findsOneWidget,
       );
 
       // 6. Open unified Settings -> Light or Dark mode -> switch Dark/Light chips and verify narrow mobile portrait layout (390x844).

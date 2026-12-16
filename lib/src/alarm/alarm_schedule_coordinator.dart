@@ -59,7 +59,7 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       return 'Off — Toggle switch to arm daily wake-up alarm';
     }
     if (_nextScheduledTarget == null) {
-      return 'Completed — Open Edit Calendar Event to schedule next alarm';
+      return 'Completed — Open Edit Alarm to schedule next alarm';
     }
     return 'Armed · ${DailyAlarmSchedule.formatTimeUntil(now: _nowProvider(), nextTrigger: _nextScheduledTarget!)}';
   }

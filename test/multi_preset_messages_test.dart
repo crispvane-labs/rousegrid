@@ -106,8 +106,16 @@ void main() {
         await tester.pumpWidget(RousegridApp(controller: ctrl));
         await tester.pumpAndSettle();
 
+        // Preset editor lives inside 'Edit Alarm'.
+        expect(find.byKey(const Key('preset_message_textfield')), findsNothing);
+        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+        await tester.ensureVisible(editAlarmBtn);
+        await tester.tap(editAlarmBtn);
+        await tester.pumpAndSettle();
+
         final firstField = find.byKey(const Key('preset_message_textfield'));
         final add0 = find.byKey(const Key('add_preset_message_button_0'));
+        await tester.ensureVisible(firstField);
         expect(firstField, findsOneWidget);
         await tester.ensureVisible(add0);
         expect(add0, findsOneWidget);
@@ -145,12 +153,8 @@ void main() {
         await tester.tap(saveBtn);
         await tester.pumpAndSettle();
 
-        // After saving, only the single Active preset remains on the homescreen,
+        // After saving, only the single Active preset remains visible at top level in Edit Alarm,
         // and the 2nd saved preset is nested under 'Archived Preset Reminders'.
-        expect(
-          find.text('Currently Active Alarm Message (1 archived)'),
-          findsOneWidget,
-        );
         expect(secondField, findsNothing);
 
         final archivedBtn = find.byKey(
@@ -169,6 +173,18 @@ void main() {
         expect(secondField, findsNothing);
         expect(del1, findsNothing);
         expect(firstField, findsOneWidget);
+
+        // Close Edit Alarm and verify homescreen active summary card remains intact.
+        final closeBtn = find.byKey(
+          const Key('close_edit_calendar_event_button'),
+        );
+        await tester.ensureVisible(closeBtn);
+        await tester.tap(closeBtn);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('saved_message_summary_text')),
+          findsOneWidget,
+        );
         ctrl.dispose();
       },
     );

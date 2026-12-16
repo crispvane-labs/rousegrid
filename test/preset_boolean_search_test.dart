@@ -95,8 +95,20 @@ void main() {
         final firstField = find.byKey(const Key('preset_message_textfield'));
         final secondField = find.byKey(const Key('preset_message_textfield_1'));
 
+        // Search Preset Messages and Preset Spoken Reminder Message are integrated inside Edit Alarm.
+        expect(searchBox, findsNothing);
+        expect(firstField, findsNothing);
+
+        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+        await tester.ensureVisible(editAlarmBtn);
+        await tester.tap(editAlarmBtn);
+        await tester.pumpAndSettle();
+
         await tester.ensureVisible(searchBox);
+        await tester.pumpAndSettle();
         expect(searchBox, findsOneWidget);
+        await tester.ensureVisible(firstField);
+        await tester.pumpAndSettle();
         expect(firstField, findsOneWidget);
         // Homescreen hides non-active saved textboxes under 'Archived Preset Reminders' by default.
         expect(secondField, findsNothing);

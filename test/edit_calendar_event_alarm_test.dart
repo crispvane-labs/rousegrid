@@ -121,7 +121,8 @@ void main() {
 
         final editBtn = find.byKey(const Key('pick_wake_up_time_button'));
         await tester.ensureVisible(editBtn);
-        expect(find.text('Edit Calendar Event'), findsOneWidget);
+        expect(find.text('Edit Alarm'), findsOneWidget);
+        expect(find.text('Edit Calendar Event'), findsNothing);
         await tester.tap(editBtn);
         await tester.pumpAndSettle();
 
@@ -129,6 +130,7 @@ void main() {
           find.byKey(const Key('edit_calendar_event_header_text')),
           findsOneWidget,
         );
+        expect(find.text('Edit Alarm'), findsWidgets);
 
         // 1. Tap 'Pinned' -> turns into yellow star icon.
         final pinBtn = find.byKey(const Key('calendar_event_pinned_button'));

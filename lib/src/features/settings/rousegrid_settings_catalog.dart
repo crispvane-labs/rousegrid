@@ -377,23 +377,26 @@ class RousegridSettingsCatalog {
       title: 'Boolean Search & Quick Filtering',
       tags: ['search', 'boolean', 'filter', 'operators'],
       body:
-          'Use the search box directly above Preset Spoken Reminder Message #1 '
-          '(or Search Settings at the top of Settings) to filter live in '
-          'volatile RAM using AND, OR / |, NOT / -exclude, ( ) grouping, '
-          '"exact phrases", prefix*, AROUND(N), #tags, and lang: qualifiers.',
+          'Use Search Preset Messages inside Edit Alarm (directly above the '
+          'active Preset Spoken Reminder Message textbox) or Search Settings '
+          'at the top of Settings to filter live in volatile RAM using AND, '
+          'OR / |, NOT / -exclude, ( ) grouping, "exact phrases", prefix*, '
+          'AROUND(N), #tags, and lang: qualifiers.',
     ),
     RousegridHowToGuideEntry(
       id: 'edit_calendar_event_and_recurrence_scheduling',
-      title: 'Edit Calendar Event & Recurrence Scheduling',
-      tags: ['calendar', 'schedule', 'repeat', 'pinned', 'time-travel'],
+      title: 'Edit Alarm & Recurrence Scheduling',
+      tags: ['calendar', 'schedule', 'repeat', 'pinned', 'time-travel', 'preset'],
       body:
-          'Tap Edit Calendar Event (or the alarm time) in Daily Wake-Up Alarm '
-          'to open the Diemleaf scheduler: pin important wake-up alarms with '
-          'the yellow Pinned star, enter times via the auto-highlighted Set '
-          'Time number pad, jump across months/years via Time Travel (e.g., '
-          '"Dec 2027" or "+2 weeks"), set plain-English duration limits, '
-          'configure custom recurrences, choose among the 4 Alert modes, '
-          'assign #tags, or use two-step Delete -> Confirm Deletion.',
+          'Tap Edit Alarm (or the alarm date/time) in Daily Wake-Up Alarm '
+          'to open the integrated Diemleaf alarm & preset message editor: '
+          'pin important wake-up alarms with the yellow Pinned star, enter '
+          'times via the auto-highlighted Set Time number pad, jump across '
+          'months/years via Time Travel (e.g., "Dec 2027" or "+2 weeks"), '
+          'set plain-English duration limits, configure custom recurrences, '
+          'choose among the 4 Alert modes, search/edit/add/delete/activate up '
+          'to 88 Preset Spoken Reminder Messages, assign #tags, or use '
+          'two-step Delete -> Confirm Deletion.',
     ),
     RousegridHowToGuideEntry(
       id: 'focus_mode_and_do_not_disturb_suppression_limit',
