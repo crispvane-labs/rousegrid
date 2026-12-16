@@ -76,7 +76,7 @@ void main() {
     });
 
     testWidgets(
-      'Idle and active Wake-Up Alarm Audio Loop cards sync live with phone volume buttons and app resume',
+      'Controller and active ringing alarm card sync live with phone volume buttons and app resume while idle loop card is removed',
       (tester) async {
         final bridge = FakeVoicePlatformBridge()
           ..simulatedDeviceVolumeLevel = 0.45;
@@ -97,32 +97,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 1. Initial current phone volume level (45%) is reflected on the idle loop card.
+        // 1. Idle Wake-Up Alarm Audio Loop card & its volume readout are removed from homescreen,
+        // while the controller stays synced with current phone volume (45%).
+        expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
         expect(
           find.byKey(const Key('synced_device_volume_text')),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(
-          find.textContaining('Synced with phone volume (45%)'),
-          findsOneWidget,
-        );
+        expect(controller.deviceVolumePercent, 45);
 
-        // 2. Pressing phone Volume Down to 0% updates idle readout immediately to muted warning.
+        // 2. Pressing phone Volume Down to 0% updates controller state immediately.
         bridge.emitSimulatedVolumeChange(0.0);
         await tester.pump();
-        expect(
-          find.textContaining('0% — muted; press Volume Up'),
-          findsOneWidget,
-        );
+        expect(controller.deviceVolumePercent, 0);
 
         // 3. Changing phone volume outside app and resuming re-syncs automatically.
         bridge.simulatedDeviceVolumeLevel = 0.60;
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
         await tester.pumpAndSettle();
-        expect(
-          find.textContaining('Synced with phone volume (60%)'),
-          findsOneWidget,
-        );
+        expect(controller.deviceVolumePercent, 60);
 
         // 4. While alarm is ringing audibly, hardware volume button presses update active card live.
         unawaited(

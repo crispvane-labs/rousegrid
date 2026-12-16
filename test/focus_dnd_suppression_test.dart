@@ -1,14 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rousegrid/main.dart';
 import 'package:rousegrid/src/alarm/alarm_output_mode.dart';
 import 'package:rousegrid/src/alarm/alarm_schedule_coordinator.dart';
 import 'package:rousegrid/src/alarm/alarm_sequencer_controller.dart';
 import 'package:rousegrid/src/alarm/focus_dnd_status.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_screen.dart';
 
 import 'preset_message_unit_test.dart';
 
@@ -111,19 +110,32 @@ void main() {
         await controller.setAlarmOutputMode(
           AlarmOutputMode.audibleAndVibration,
         );
+        final alarmController = AlarmSequencerController(bridge: bridge);
 
-        await tester.pumpWidget(RousegridApp(controller: controller));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PresetMessageScreen(
+              controller: controller,
+              alarmController: alarmController,
+            ),
+          ),
+        );
         await tester.pumpAndSettle();
 
         expect(
           find.textContaining('Focus Mode is ON — alarm will not sound'),
           findsOneWidget,
         );
+        expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
+        expect(find.text('Trigger Wake-Up Alarm Now'), findsNothing);
 
         // Attempt to trigger alarm while Focus Mode is ON -> zero audio, zero vibration, no ringing pop-up card.
-        final triggerBtn = find.text('Trigger Wake-Up Alarm Now');
-        await tester.ensureVisible(triggerBtn);
-        await tester.tap(triggerBtn);
+        await alarmController.triggerAlarm(
+          presetMessage: controller.activeSavedMessage,
+          presetMessages: controller.activeAlarmMessages,
+          maxAlertMinutes: controller.maxAlertMinutes,
+          outputMode: controller.alarmOutputMode,
+        );
         await tester.pump();
         await tester.pump();
 
@@ -134,8 +146,8 @@ void main() {
         expect(bridge.playedWavBytesCount, 0);
         expect(bridge.vibrationPulseCalls, 0);
         expect(
-          find.textContaining('Alarm suppressed because Focus Mode is turned on'),
-          findsOneWidget,
+          alarmController.lastCompletedSummary,
+          contains('Alarm suppressed because Focus Mode is turned on'),
         );
 
         // Now turn Focus Mode OFF and trigger alarm -> rings normally.
@@ -146,7 +158,14 @@ void main() {
         );
         await tester.pump();
 
-        await tester.tap(triggerBtn);
+        unawaited(
+          alarmController.triggerAlarm(
+            presetMessage: controller.activeSavedMessage,
+            presetMessages: controller.activeAlarmMessages,
+            maxAlertMinutes: controller.maxAlertMinutes,
+            outputMode: controller.alarmOutputMode,
+          ),
+        );
         await tester.pump();
         await tester.pump();
         expect(
@@ -168,6 +187,8 @@ void main() {
           findsNothing,
         );
         expect(bridge.stopCalls, greaterThan(stopCallsBefore));
+        alarmController.dispose();
+        controller.dispose();
       },
     );
   });

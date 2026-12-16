@@ -4,10 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rousegrid/main.dart';
 import 'package:rousegrid/src/alarm/alarm_chime_generator.dart';
 import 'package:rousegrid/src/alarm/alarm_sequencer_controller.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_screen.dart';
 import 'package:rousegrid/src/voice/preset_message_model.dart';
 
 import 'preset_message_unit_test.dart';
@@ -207,7 +207,7 @@ void main() {
   });
 
   testWidgets(
-    'Feature 2 UI displays high-contrast active alarm card with >=64dp STOP ALARM button and stops cleanly',
+    'Homescreen removes idle Wake-Up Alarm Audio Loop card while active ringing card keeps >=64dp STOP ALARM button',
     (WidgetTester tester) async {
       final bridge = FakeVoicePlatformBridge();
       final playGate = Completer<void>();
@@ -215,27 +215,34 @@ void main() {
 
       final controller = PresetMessageController(bridge: bridge);
       await controller.initialize();
+      final alarmController = AlarmSequencerController(bridge: bridge);
 
-      await tester.pumpWidget(RousegridApp(controller: controller));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PresetMessageScreen(
+            controller: controller,
+            alarmController: alarmController,
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
-      final triggerFinder = find.byKey(const Key('trigger_alarm_button'));
-      expect(triggerFinder, findsOneWidget);
-      expect(tester.getSize(triggerFinder).height, greaterThanOrEqualTo(48));
-      expect(
-        find.text(
-          'Rings 2 non-verbal alarm sounds twice, then 2-second silence '
-          'pause, then speaks your saved preset message aloud on a '
-          'continuous loop, with a 2-second silence pause, then rings 2 '
-          'non-verbal alarm sounds twice, then 2-second silence pause, '
-          'then speaks your saved preset message aloud on a continuous '
-          'loop, with a 2-second silence pause, then rings 2 non-verbal '
-          'alarm sounds twice; repeat cycle until you stop it.',
-        ),
-        findsOneWidget,
-      );
+      // Idle 'Wake-Up Alarm Audio Loop' card & manual trigger button are completely removed.
+      expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
+      expect(find.byKey(const Key('trigger_alarm_button')), findsNothing);
+      expect(find.text('Wake-Up Alarm Audio Loop'), findsNothing);
+      expect(find.byKey(const Key('synced_device_volume_text')), findsNothing);
 
-      await tester.tap(triggerFinder);
+      // When a scheduled Daily Wake-Up Alarm fires, the high-contrast active card appears.
+      unawaited(
+        alarmController.triggerAlarm(
+          presetMessage: controller.activeSavedMessage,
+          presetMessages: controller.activeAlarmMessages,
+          maxAlertMinutes: controller.maxAlertMinutes,
+          outputMode: controller.alarmOutputMode,
+        ),
+      );
+      await tester.pump();
       await tester.pump();
 
       // Active ringing card & high-contrast 64dp STOP ALARM button appear.
@@ -248,13 +255,15 @@ void main() {
       expect(stopButton, findsOneWidget);
       expect(tester.getSize(stopButton).height, greaterThanOrEqualTo(64));
 
-      // Tapping STOP ALARM halts immediately and restores idle card.
+      // Tapping STOP ALARM halts immediately and hides the active ringing card without restoring an idle loop card.
       await tester.tap(stopButton);
       playGate.complete();
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsOneWidget);
-      expect(find.byKey(const Key('alarm_stopped_summary_text')), findsOneWidget);
+      expect(find.byKey(const Key('active_alarm_ringing_card')), findsNothing);
+      expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
+      alarmController.dispose();
+      controller.dispose();
     },
   );
 }

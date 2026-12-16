@@ -9,6 +9,7 @@ import 'package:rousegrid/src/alarm/alarm_sequencer_controller.dart';
 import 'package:rousegrid/src/features/help/help_center_dialog.dart';
 import 'package:rousegrid/src/features/help/help_topics_repository.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_screen.dart';
 import 'package:rousegrid/src/features/time_limit/max_time_limit_number_pad_dialog.dart';
 import 'package:rousegrid/src/search/boolean_query_engine.dart';
 import 'package:rousegrid/src/voice/language_detector.dart';
@@ -186,24 +187,26 @@ void main() {
         await controller.initialize();
         final alarm = AlarmSequencerController(bridge: bridge);
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: RousegridApp(controller: controller),
-            ),
-          ),
-        );
         // Pump standalone PresetMessageScreen with injected alarmController.
         await tester.pumpWidget(
           MaterialApp(
-            home: Builder(
-              builder: (_) => RousegridApp(controller: controller),
+            home: PresetMessageScreen(
+              controller: controller,
+              alarmController: alarm,
             ),
           ),
         );
+        await tester.pumpAndSettle();
 
-        // Trigger directly on screen via button tap.
-        await tester.tap(find.byKey(const Key('trigger_alarm_button')));
+        // Trigger alarm programmatically (idle Wake-Up Alarm Audio Loop card removed).
+        unawaited(
+          alarm.triggerAlarm(
+            presetMessage: controller.activeSavedMessage,
+            presetMessages: controller.activeAlarmMessages,
+            maxAlertMinutes: controller.maxAlertMinutes,
+            outputMode: controller.alarmOutputMode,
+          ),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 

@@ -146,9 +146,10 @@ void main() {
         await tester.pumpWidget(RousegridApp(controller: controller));
         await tester.pumpAndSettle();
 
-        // Verify Light Mode theme & dynamic button outline in live widget tree.
+        // Verify idle Wake-Up Alarm Audio Loop card is removed and Light Mode theme & dynamic button outline apply.
+        expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
         final lightButtonCtx = tester.element(
-          find.byKey(const Key('trigger_alarm_button')),
+          find.byKey(const Key('pick_wake_up_time_button')),
         );
         final lightTheme = Theme.of(lightButtonCtx);
         expect(lightTheme.scaffoldBackgroundColor, const Color(0xFFFFFFFF));

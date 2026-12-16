@@ -4,10 +4,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rousegrid/main.dart';
 import 'package:rousegrid/src/alarm/alarm_output_mode.dart';
 import 'package:rousegrid/src/alarm/alarm_sequencer_controller.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_screen.dart';
 
 import 'preset_message_unit_test.dart';
 
@@ -194,8 +194,16 @@ void main() {
 
         final controller = PresetMessageController(bridge: bridge);
         await controller.initialize();
+        final alarmController = AlarmSequencerController(bridge: bridge);
 
-        await tester.pumpWidget(RousegridApp(controller: controller));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PresetMessageScreen(
+              controller: controller,
+              alarmController: alarmController,
+            ),
+          ),
+        );
         await tester.pumpAndSettle();
 
         final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
@@ -219,10 +227,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(controller.alarmOutputMode, AlarmOutputMode.audibleAndVibration);
 
-        final triggerBtn = find.byKey(const Key('trigger_alarm_button'));
-        await tester.ensureVisible(triggerBtn);
-        await tester.pumpAndSettle();
-        await tester.tap(triggerBtn);
+        unawaited(
+          alarmController.triggerAlarm(
+            presetMessage: controller.activeSavedMessage,
+            presetMessages: controller.activeAlarmMessages,
+            maxAlertMinutes: controller.maxAlertMinutes,
+            outputMode: controller.alarmOutputMode,
+          ),
+        );
         await tester.pump();
         await tester.pump();
 
@@ -239,6 +251,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(bridge.stopVibrationCalls, greaterThanOrEqualTo(1));
+        alarmController.dispose();
+        controller.dispose();
       },
     );
   });

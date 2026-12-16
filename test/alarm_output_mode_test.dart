@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rousegrid/main.dart';
 import 'package:rousegrid/src/alarm/alarm_chime_generator.dart';
 import 'package:rousegrid/src/alarm/alarm_output_mode.dart';
 import 'package:rousegrid/src/alarm/alarm_sequencer_controller.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/features/preset_message/preset_message_screen.dart';
 import 'package:rousegrid/src/voice/preset_message_model.dart';
 
 import 'preset_message_unit_test.dart';
@@ -190,8 +190,16 @@ void main() {
       final bridge = FakeVoicePlatformBridge();
       final controller = PresetMessageController(bridge: bridge);
       await controller.initialize();
+      final alarmController = AlarmSequencerController(bridge: bridge);
 
-      await tester.pumpWidget(RousegridApp(controller: controller));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PresetMessageScreen(
+            controller: controller,
+            alarmController: alarmController,
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // 1. Standalone homescreen Alarm Output Mode card and tiles are completely removed.
@@ -260,10 +268,18 @@ void main() {
         'vibration_only',
       );
 
-      final triggerBtn = find.byKey(const Key('trigger_alarm_button'));
-      await tester.ensureVisible(triggerBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(triggerBtn);
+      expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
+      expect(find.byKey(const Key('trigger_alarm_button')), findsNothing);
+
+      unawaited(
+        alarmController.triggerAlarm(
+          presetMessage: controller.activeSavedMessage,
+          presetMessages: controller.activeAlarmMessages,
+          maxAlertMinutes: controller.maxAlertMinutes,
+          outputMode: controller.alarmOutputMode,
+        ),
+      );
+      await tester.pump();
       await tester.pump();
 
       expect(
@@ -278,7 +294,10 @@ void main() {
       await tester.tap(stopBtn);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsOneWidget);
+      expect(find.byKey(const Key('active_alarm_ringing_card')), findsNothing);
+      expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
+      alarmController.dispose();
+      controller.dispose();
     },
   );
 }

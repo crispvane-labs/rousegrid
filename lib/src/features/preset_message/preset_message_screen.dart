@@ -636,141 +636,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       );
     }
 
-    return Card(
-      key: const Key('idle_alarm_sequencer_card'),
-      elevation: 0,
-      color: colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.outline, width: 1.0),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.notifications_active, color: colorScheme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Wake-Up Alarm Audio Loop',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Rings 2 non-verbal alarm sounds twice, then 2-second silence '
-              'pause, then speaks your saved preset message aloud on a '
-              'continuous loop, with a 2-second silence pause, then rings 2 '
-              'non-verbal alarm sounds twice, then 2-second silence pause, '
-              'then speaks your saved preset message aloud on a continuous '
-              'loop, with a 2-second silence pause, then rings 2 non-verbal '
-              'alarm sounds twice; repeat cycle until you stop it.',
-              key: const Key('alarm_sequence_description_text'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  ctrl.deviceVolumePercent == 0
-                      ? Icons.volume_off_outlined
-                      : Icons.volume_up_outlined,
-                  size: 18,
-                  color: ctrl.deviceVolumePercent == 0 &&
-                          ctrl.alarmOutputMode.playsAudio
-                      ? colorScheme.error
-                      : colorScheme.onSurface,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    ctrl.deviceVolumePercent == 0 &&
-                            ctrl.alarmOutputMode.playsAudio
-                        ? 'Volume: Synced with phone volume (0% — muted; press Volume Up)'
-                        : 'Volume: Synced with phone volume (${ctrl.deviceVolumePercent}%)',
-                    key: const Key('synced_device_volume_text'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: ctrl.deviceVolumePercent == 0 &&
-                              ctrl.alarmOutputMode.playsAudio
-                          ? colorScheme.error
-                          : colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: FilledButton.icon(
-                key: const Key('trigger_alarm_button'),
-                style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                  isLight: theme.brightness == Brightness.light,
-                  isTapped: ctrl.isButtonTapped('trigger_alarm_button'),
-                ),
-                onPressed: ctrl.isBusy
-                    ? null
-                    : () async {
-                        ctrl.markButtonTapped('trigger_alarm_button');
-                        RousegridKeyboardDismiss.hide(context);
-                        // Save valid draft edits first if user typed without hitting Save;
-                        // if draft is invalid, surface validation right on the alarm banner.
-                        if (ctrl.hasUnsavedChanges) {
-                          final ok = await ctrl.savePresetMessage();
-                          if (!ok) return;
-                        }
-                        unawaited(
-                          alarm.triggerAlarm(
-                            presetMessage: ctrl.activeSavedMessage,
-                            presetMessages: ctrl.activeAlarmMessages,
-                            maxAlertMinutes: ctrl.maxAlertMinutes,
-                            outputMode: ctrl.alarmOutputMode,
-                            onBeforeStart: ctrl.markPreviewInterruptedByAlarm,
-                          ),
-                        );
-                      },
-                icon: const Icon(Icons.play_circle_fill),
-                label: const Text('Trigger Wake-Up Alarm Now'),
-              ),
-            ),
-            if (alarm.errorBanner != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                alarm.errorBanner!,
-                key: const Key('alarm_error_banner_text'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.error,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            if (alarm.lastCompletedSummary != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                alarm.lastCompletedSummary!,
-                key: const Key('alarm_stopped_summary_text'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    return const SizedBox.shrink();
   }
 
   @override
@@ -895,9 +761,11 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                     const SizedBox(height: 16),
                   ],
 
-                  // Feature 2: Deterministic Wake-Up Alarm Loop & High-Contrast STOP Card
-                  _buildAlarmSequencerCard(theme, colorScheme),
-                  const SizedBox(height: 14),
+                  // Active Ringing High-Contrast STOP Card (only visible while a scheduled alarm rings)
+                  if (alarm.isRinging) ...[
+                    _buildAlarmSequencerCard(theme, colorScheme),
+                    const SizedBox(height: 14),
+                  ],
 
                   // Feature 5: Daily Wake-Up Alarm Time Scheduler
                   Card(
