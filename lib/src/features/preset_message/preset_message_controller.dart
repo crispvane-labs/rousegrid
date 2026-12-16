@@ -748,10 +748,6 @@ class PresetMessageController extends ChangeNotifier {
           return;
         }
       }
-      _statusIsWarning = false;
-      _statusBanner =
-          'Markdown file ${PresetMarkdownCodec.canonicalFileName} is up to date '
-          'in ${_markdownSyncStatus.activeFolderLabel}.';
       if (!_isDisposed) notifyListeners();
     } catch (_) {
       // Non-fatal in headless test environments.

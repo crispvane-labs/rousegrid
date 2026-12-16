@@ -58,6 +58,10 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(ctrl.isMarkdownSyncNowTapped, isTrue);
+          // Batch 6 Item 6/17: Never show 'Markdown file (...md) is up to date in ...' info box.
+          expect(find.textContaining('is up to date in'), findsNothing);
+          expect(ctrl.statusBanner, isNull);
+          expect(find.byKey(const Key('status_banner_container')), findsNothing);
           final ButtonStyleButton tappedLightBtn =
               tester.widget<ButtonStyleButton>(homescreenSyncBtn);
           expect(
