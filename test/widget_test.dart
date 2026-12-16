@@ -24,8 +24,8 @@ void main() {
       expect(find.text('Wake-Up Spoken Action Reminder'), findsOneWidget);
       expect(
         find.text(
-          'Type the clear action message Rousegrid will speak aloud '
-          'through your phone’s speakers when morning brain fog hits.',
+          'Type a message that Rousegrid will speak aloud '
+          'through your device\'s speakers when morning brain fog hits.',
         ),
         findsOneWidget,
       );

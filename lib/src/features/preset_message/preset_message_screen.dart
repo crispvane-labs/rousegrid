@@ -750,8 +750,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Type the clear action message Rousegrid will speak aloud '
-                      'through your phone’s speakers when morning brain fog hits.',
+                      'Type a message that Rousegrid will speak aloud '
+                      'through your device\'s speakers when morning brain fog hits.',
                       key: const Key('wakeup_header_helper_text'),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
