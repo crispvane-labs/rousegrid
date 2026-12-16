@@ -21,7 +21,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Default English state & >= 48x48 dp WCAG 2.2 AA button touch targets.
-      expect(find.text('Wake-Up Spoken Action Reminder'), findsOneWidget);
+      expect(find.text('Wake-Up Spoken Reminder'), findsOneWidget);
+      expect(find.text('Wake-Up Spoken Action Reminder'), findsNothing);
       expect(
         find.text(
           'Type a message that Rousegrid will speak aloud '

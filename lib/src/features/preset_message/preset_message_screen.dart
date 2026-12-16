@@ -742,7 +742,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                     Semantics(
                       header: true,
                       child: Text(
-                        'Wake-Up Spoken Action Reminder',
+                        'Wake-Up Spoken Reminder',
                         style: theme.textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
