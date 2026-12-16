@@ -9,28 +9,87 @@ class AlarmChimeGenerator {
   const AlarmChimeGenerator._();
 
   static const int sampleRateHz = 24000;
+  static const int toneADurationMs = 280;
+  static const int toneBDurationMs = 360;
 
+  static const double _toneADurationSec = 0.28;
+  static const double _interToneGapSec = 0.12;
+  static const double _toneBDurationSec = 0.36;
+  static const double _tailGapSec = 0.22;
+
+  static Uint8List? _cachedFirstToneWav;
+  static Uint8List? _cachedSecondToneWav;
   static Uint8List? _cachedTwoSoundPairWav;
+
+  /// Generates (and caches in memory) a 24 kHz mono RIFF WAV for **Audible
+  /// Alarm Tone 1** (`Tone A: D5 587.33 Hz`, `280 ms` tone + `120 ms` clean
+  /// release gap) so `Audible + Vibration` can pair **1 simultaneous vibration**
+  /// with this individual tone.
+  static Uint8List buildFirstNonVerbalToneWav() {
+    final existing = _cachedFirstToneWav;
+    if (existing != null) {
+      return existing;
+    }
+    final int toneASamples = (_toneADurationSec * sampleRateHz).round();
+    final int gapSamples = (_interToneGapSec * sampleRateHz).round();
+    final pcmBytes = ByteData((toneASamples + gapSamples) * 2);
+    _writeBellTone(
+      target: pcmBytes,
+      startSample: 0,
+      sampleCount: toneASamples,
+      fundamentalHz: 587.33, // D5
+      overtoneHz: 1174.66, // D6
+      decayRate: 4.8,
+    );
+    final wav = GeminiKoreNeuralSynthesizer.ensureRiffWav(
+      pcmBytes.buffer.asUint8List(),
+      sampleRateHz: sampleRateHz,
+    );
+    _cachedFirstToneWav = wav;
+    return wav;
+  }
+
+  /// Generates (and caches in memory) a 24 kHz mono RIFF WAV for **Audible
+  /// Alarm Tone 2** (`Tone B: A5 880.00 Hz`, `360 ms` tone + `220 ms` clean
+  /// release gap) so `Audible + Vibration` can pair **1 simultaneous vibration**
+  /// with this individual tone.
+  static Uint8List buildSecondNonVerbalToneWav() {
+    final existing = _cachedSecondToneWav;
+    if (existing != null) {
+      return existing;
+    }
+    final int toneBSamples = (_toneBDurationSec * sampleRateHz).round();
+    final int tailSamples = (_tailGapSec * sampleRateHz).round();
+    final pcmBytes = ByteData((toneBSamples + tailSamples) * 2);
+    _writeBellTone(
+      target: pcmBytes,
+      startSample: 0,
+      sampleCount: toneBSamples,
+      fundamentalHz: 880.00, // A5
+      overtoneHz: 1760.00, // A6
+      decayRate: 4.2,
+    );
+    final wav = GeminiKoreNeuralSynthesizer.ensureRiffWav(
+      pcmBytes.buffer.asUint8List(),
+      sampleRateHz: sampleRateHz,
+    );
+    _cachedSecondToneWav = wav;
+    return wav;
+  }
 
   /// Generates (and caches in memory) a 24 kHz mono RIFF WAV containing
   /// **two distinct non-verbal alarm sounds** (`Tone A: D5 587.33 Hz` followed
-  /// by `Tone B: A5 880.00 Hz` bell chime). Playing this pair twice delivers
-  /// the exact `[2 non-verbal alarm sounds] x 2` lead-in sequence.
+  /// by `Tone B: A5 880.00 Hz` bell chime).
   static Uint8List buildTwoNonVerbalSoundsPairWav() {
     final existing = _cachedTwoSoundPairWav;
     if (existing != null) {
       return existing;
     }
 
-    const double toneADurationSec = 0.28;
-    const double interToneGapSec = 0.12;
-    const double toneBDurationSec = 0.36;
-    const double tailGapSec = 0.22;
-
-    final int toneASamples = (toneADurationSec * sampleRateHz).round();
-    final int gapSamples = (interToneGapSec * sampleRateHz).round();
-    final int toneBSamples = (toneBDurationSec * sampleRateHz).round();
-    final int tailSamples = (tailGapSec * sampleRateHz).round();
+    final int toneASamples = (_toneADurationSec * sampleRateHz).round();
+    final int gapSamples = (_interToneGapSec * sampleRateHz).round();
+    final int toneBSamples = (_toneBDurationSec * sampleRateHz).round();
+    final int tailSamples = (_tailGapSec * sampleRateHz).round();
 
     final int totalSamples =
         toneASamples + gapSamples + toneBSamples + tailSamples;

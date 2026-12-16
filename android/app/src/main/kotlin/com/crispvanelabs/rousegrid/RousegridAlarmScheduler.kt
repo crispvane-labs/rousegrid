@@ -26,10 +26,12 @@ object RousegridAlarmScheduler {
 
     private const val LEGACY_ALARM_CHANNEL_V3 = "rousegrid_wakeup_alarm_v3"
     private const val LEGACY_VIBRATE_CHANNEL_V2 = "rousegrid_wakeup_vibrate_v2"
+    private const val LEGACY_AUDIBLE_VIBRATE_CHANNEL_V4 = "rousegrid_wakeup_audible_vibrate_v4"
     private const val ALARM_AUDIBLE_ONLY_CHANNEL_ID = "rousegrid_wakeup_audible_only_v4"
-    private const val ALARM_AUDIBLE_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_audible_vibrate_v4"
+    private const val ALARM_AUDIBLE_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_audible_vibrate_sync_v5"
     private const val ALARM_SILENT_VIBRATE_CHANNEL_ID = "rousegrid_wakeup_vibrate_only_v4"
-    private val WAKEUP_VIBRATION_PATTERN = longArrayOf(0L, 300L, 140L, 380L)
+    private const val SINGLE_PULSE_DURATION_MS = 280L
+    private val WAKEUP_VIBRATION_PATTERN = longArrayOf(0L, SINGLE_PULSE_DURATION_MS)
     private const val DAILY_ALARM_REQ_CODE = 8801
     private const val FULL_SCREEN_REQ_CODE = 8802
     const val ALARM_NOTIFICATION_ID = 8803
@@ -162,8 +164,7 @@ object RousegridAlarmScheduler {
             ?.takeIf { it.isNotBlank() }
             ?: DEFAULT_REMINDER
         val outputMode = prefs.getString(OUTPUT_MODE_STORAGE_KEY, "audible_only") ?: "audible_only"
-        val shouldVibrate =
-            outputMode == "audible_and_vibration" || outputMode == "vibration_only"
+        val isSilentVibrationOnly = outputMode == "vibration_only"
 
         val launchIntent = Intent(app, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -183,21 +184,24 @@ object RousegridAlarmScheduler {
             if (nm != null) {
                 runCatching { nm.deleteNotificationChannel(LEGACY_ALARM_CHANNEL_V3) }
                 runCatching { nm.deleteNotificationChannel(LEGACY_VIBRATE_CHANNEL_V2) }
+                runCatching { nm.deleteNotificationChannel(LEGACY_AUDIBLE_VIBRATE_CHANNEL_V4) }
 
                 // Android NotificationChannel vibration settings are immutable per channel ID
                 // once created, so each output mode uses its own dedicated channel ID.
+                // In 'audible_and_vibration', the notification channel itself does not emit an
+                // unpaired early buzz so that MainActivity/AlarmSequencerController pairs 1
+                // single vibration simultaneously with each individual audible alarm tone.
                 val activeChannelId = when (outputMode) {
                     "audible_and_vibration" -> {
                         val ch = NotificationChannel(
                             ALARM_AUDIBLE_VIBRATE_CHANNEL_ID,
-                            "Wake-Up Alarm Alerts (Audible + Vibration)",
+                            "Wake-Up Alarm Alerts (Audible + Tone-Paired Vibration)",
                             NotificationManager.IMPORTANCE_HIGH,
                         ).apply {
-                            description = "Full-screen wake-up spoken reminder alerts with vibration"
+                            description = "Full-screen wake-up spoken reminder alerts with 1 vibration paired simultaneously per audible alarm tone"
                             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                             setBypassDnd(false)
-                            enableVibration(true)
-                            vibrationPattern = WAKEUP_VIBRATION_PATTERN
+                            enableVibration(false)
                             setSound(null, null)
                         }
                         nm.createNotificationChannel(ch)
@@ -254,7 +258,7 @@ object RousegridAlarmScheduler {
         } catch (_: Exception) {
         }
 
-        if (shouldVibrate) {
+        if (isSilentVibrationOnly) {
             emitInitialWakeupHardwareVibration(app)
         }
 
@@ -275,13 +279,12 @@ object RousegridAlarmScheduler {
             }
             if (vibrator == null || !vibrator.hasVibrator()) return
             val effect = if (vibrator.hasAmplitudeControl()) {
-                VibrationEffect.createWaveform(
-                    WAKEUP_VIBRATION_PATTERN,
-                    intArrayOf(0, 255, 0, 255),
-                    -1,
-                )
+                VibrationEffect.createOneShot(SINGLE_PULSE_DURATION_MS, 255)
             } else {
-                VibrationEffect.createWaveform(WAKEUP_VIBRATION_PATTERN, -1)
+                VibrationEffect.createOneShot(
+                    SINGLE_PULSE_DURATION_MS,
+                    VibrationEffect.DEFAULT_AMPLITUDE,
+                )
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 vibrator.vibrate(

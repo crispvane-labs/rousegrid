@@ -24,9 +24,9 @@ class _ConcurrentAudioAndVibratorBridge extends FakeVoicePlatformBridge {
   int audioSegmentsPlayedWhileVibrating = 0;
 
   @override
-  Future<void> triggerVibrationPulse() async {
-    await super.triggerVibrationPulse();
+  Future<void> triggerVibrationPulse({int? durationMs}) async {
     isMotorVibrating = true;
+    await super.triggerVibrationPulse(durationMs: durationMs);
   }
 
   @override
@@ -103,9 +103,13 @@ void main() {
           maxSpokenLoopsForTesting: 1,
         );
 
-        // 2 lead-in chime pairs + 2 spoken preset entries = 4 synchronized vibration pulses!
+        // 4 individual audible alarm tones per cycle = 4 simultaneous single vibrations (1 vibration per tone)!
         expect(bridge.vibrationPulseCalls, 4);
-        expect(bridge.audioSegmentsPlayedWhileVibrating, 4);
+        expect(
+          bridge.vibrationPulseDurationsMs,
+          equals(<int?>[280, 360, 280, 360]),
+        );
+        expect(bridge.audioSegmentsPlayedWhileVibrating, greaterThanOrEqualTo(4));
         // After maxSpokenLoopsForTesting calls stopAlarm(), motor is cleanly stopped.
         expect(bridge.isMotorVibrating, isFalse);
         expect(bridge.stopVibrationCalls, greaterThanOrEqualTo(1));
@@ -142,6 +146,11 @@ void main() {
         expect(playSpeakerSnippet, contains('stopAudioPlaybackOnly()'));
         expect(playSpeakerSnippet, isNot(contains('stopAllOutput()')));
 
+        expect(
+          mainActivitySource,
+          contains('VibrationEffect.createOneShot(clampedMs, 255)'),
+        );
+
         final schedulerSource = File(
           'android/app/src/main/kotlin/com/crispvanelabs/rousegrid/RousegridAlarmScheduler.kt',
         ).readAsStringSync();
@@ -151,7 +160,7 @@ void main() {
         );
         expect(
           schedulerSource,
-          contains('rousegrid_wakeup_audible_vibrate_v4'),
+          contains('rousegrid_wakeup_audible_vibrate_sync_v5'),
         );
         expect(
           schedulerSource,

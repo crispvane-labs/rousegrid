@@ -63,7 +63,7 @@ abstract class VoicePlatformBridge {
     required String bcp47Tag,
     bool waitForCompletion = false,
   });
-  Future<void> triggerVibrationPulse();
+  Future<void> triggerVibrationPulse({int? durationMs});
   Future<void> stopVibration();
   Future<void> stopPlayback();
   Future<NativeAlarmScheduleResult> scheduleNativeDailyAlarm({
@@ -227,8 +227,11 @@ class MethodChannelVoiceBridge implements VoicePlatformBridge {
   }
 
   @override
-  Future<void> triggerVibrationPulse() async {
-    await _channel.invokeMethod<void>('triggerVibrationPulse');
+  Future<void> triggerVibrationPulse({int? durationMs}) async {
+    await _channel.invokeMethod<void>(
+      'triggerVibrationPulse',
+      durationMs != null ? <String, dynamic>{'durationMs': durationMs} : null,
+    );
   }
 
   @override

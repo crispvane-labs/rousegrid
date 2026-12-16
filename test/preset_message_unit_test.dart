@@ -22,6 +22,7 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   String? lastOnDeviceBcp47;
   int playedWavBytesCount = 0;
   int vibrationPulseCalls = 0;
+  final List<int?> vibrationPulseDurationsMs = <int?>[];
   int stopVibrationCalls = 0;
   int scheduleNativeCalls = 0;
   int cancelNativeCalls = 0;
@@ -157,8 +158,9 @@ class FakeVoicePlatformBridge implements VoicePlatformBridge {
   }
 
   @override
-  Future<void> triggerVibrationPulse() async {
+  Future<void> triggerVibrationPulse({int? durationMs}) async {
     vibrationPulseCalls++;
+    vibrationPulseDurationsMs.add(durationMs);
     eventTrace.add('vibratePulse');
   }
 

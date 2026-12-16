@@ -55,7 +55,7 @@ extension AlarmRingPhaseLabels on AlarmRingPhase {
         case AlarmRingPhase.postChimePause:
           return '2-second silence pause before spoken reminder…';
         case AlarmRingPhase.speakingPresetMessage:
-          return 'Speaking reminder + vibration (Repetition #$spokenLoopCount)…';
+          return 'Speaking reminder aloud (Repetition #$spokenLoopCount)…';
         case AlarmRingPhase.twoSecondPause:
           return '2-second silence pause before next alarm chimes…';
       }
@@ -215,14 +215,37 @@ class AlarmSequencerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _emitVibrationPulseIfEnabled() async {
+  Future<void> _emitVibrationPulseIfEnabled({int? durationMs}) async {
     if (!_activeOutputMode.triggersVibration) return;
     _vibrationPulseCount += 1;
     notifyListeners();
     try {
-      await _bridge.triggerVibrationPulse();
+      await _bridge.triggerVibrationPulse(durationMs: durationMs);
     } catch (_) {
       // Devices without a physical vibration motor degrade gracefully without crashing.
+    }
+  }
+
+  /// Plays one individual audible alarm tone, pairing it simultaneously with
+  /// **1 single vibration** at the exact same time when
+  /// [AlarmOutputMode.audibleAndVibration] is active (`1 vibration per tone`).
+  Future<void> _playSingleAudibleTone({
+    required Uint8List toneWav,
+    required int toneDurationMs,
+    required int token,
+  }) async {
+    if (!_isTokenActive(token)) return;
+    if (_activeOutputMode == AlarmOutputMode.audibleAndVibration) {
+      final vibFuture = _emitVibrationPulseIfEnabled(
+        durationMs: toneDurationMs,
+      );
+      final audioFuture = _bridge.playWavBytes(
+        toneWav,
+        waitForCompletion: true,
+      );
+      await Future.wait<void>(<Future<void>>[vibFuture, audioFuture]);
+    } else {
+      await _bridge.playWavBytes(toneWav, waitForCompletion: true);
     }
   }
 
@@ -340,26 +363,45 @@ class AlarmSequencerController extends ChangeNotifier {
 
     notifyListeners();
 
-    final Uint8List? twoSoundsPairWav = outputMode.playsAudio
-        ? AlarmChimeGenerator.buildTwoNonVerbalSoundsPairWav()
+    final Uint8List? firstToneWav = outputMode.playsAudio
+        ? AlarmChimeGenerator.buildFirstNonVerbalToneWav()
+        : null;
+    final Uint8List? secondToneWav = outputMode.playsAudio
+        ? AlarmChimeGenerator.buildSecondNonVerbalToneWav()
         : null;
 
     try {
       // Repeating cycle until stopped manually or by maxAlertMinutes:
-      // 1) Ring 2 non-verbal alarm sounds twice (1 of 2, then 2 of 2)
+      // 1) Ring 2 non-verbal alarm sounds twice (Tone 1, Tone 2, then Tone 1, Tone 2)
+      //    - In Audible + Vibration: each individual audible alarm tone is
+      //      paired with 1 simultaneous vibration (1 vibration per tone).
       // 2) 2-second silence pause
       // 3) Speak saved preset message aloud
       // 4) 2-second silence pause
-      // -> repeat cycle continuously.
+      // -> repeat cycle continuously with the exact same 1-vibration-per-tone rule.
       while (_isTokenActive(token)) {
         // Step 1a: 2 non-verbal alarm sounds — First time (1 of 2).
         _phase = AlarmRingPhase.nonVerbalPair1;
         notifyListeners();
-        await _emitVibrationPulseIfEnabled();
-        if (!_isTokenActive(token)) return;
-        if (outputMode.playsAudio && twoSoundsPairWav != null) {
-          await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+        if (outputMode.playsAudio &&
+            firstToneWav != null &&
+            secondToneWav != null) {
+          await _playSingleAudibleTone(
+            toneWav: firstToneWav,
+            toneDurationMs: AlarmChimeGenerator.toneADurationMs,
+            token: token,
+          );
+          if (!_isTokenActive(token)) return;
+          await _playSingleAudibleTone(
+            toneWav: secondToneWav,
+            toneDurationMs: AlarmChimeGenerator.toneBDurationMs,
+            token: token,
+          );
         } else {
+          await _emitVibrationPulseIfEnabled(
+            durationMs: AlarmChimeGenerator.toneADurationMs,
+          );
+          if (!_isTokenActive(token)) return;
           await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
         }
         if (!_isTokenActive(token)) return;
@@ -367,11 +409,25 @@ class AlarmSequencerController extends ChangeNotifier {
         // Step 1b: 2 non-verbal alarm sounds — Second time (2 of 2).
         _phase = AlarmRingPhase.nonVerbalPair2;
         notifyListeners();
-        await _emitVibrationPulseIfEnabled();
-        if (!_isTokenActive(token)) return;
-        if (outputMode.playsAudio && twoSoundsPairWav != null) {
-          await _bridge.playWavBytes(twoSoundsPairWav, waitForCompletion: true);
+        if (outputMode.playsAudio &&
+            firstToneWav != null &&
+            secondToneWav != null) {
+          await _playSingleAudibleTone(
+            toneWav: firstToneWav,
+            toneDurationMs: AlarmChimeGenerator.toneADurationMs,
+            token: token,
+          );
+          if (!_isTokenActive(token)) return;
+          await _playSingleAudibleTone(
+            toneWav: secondToneWav,
+            toneDurationMs: AlarmChimeGenerator.toneBDurationMs,
+            token: token,
+          );
         } else {
+          await _emitVibrationPulseIfEnabled(
+            durationMs: AlarmChimeGenerator.toneBDurationMs,
+          );
+          if (!_isTokenActive(token)) return;
           await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
         }
         if (!_isTokenActive(token)) return;
@@ -382,14 +438,13 @@ class AlarmSequencerController extends ChangeNotifier {
         await _awaitCancellableStep(interMessageSilence, token);
         if (!_isTokenActive(token)) return;
 
-        // Step 3: Speak saved preset message(s) aloud (and/or vibration pulse).
+        // Step 3: Speak saved preset message(s) aloud (or silent vibration pulse in Vibration Only).
         _spokenLoopCount += 1;
         _phase = AlarmRingPhase.speakingPresetMessage;
         notifyListeners();
 
         if (outputMode.playsAudio) {
           for (int i = 0; i < normalizedMessages.length; i++) {
-            await _emitVibrationPulseIfEnabled();
             if (!_isTokenActive(token)) return;
             final entryMsg = normalizedMessages[i];
             final entryLang = LanguageDetector.detect(entryMsg);
@@ -410,7 +465,9 @@ class AlarmSequencerController extends ChangeNotifier {
             }
           }
         } else {
-          await _emitVibrationPulseIfEnabled();
+          await _emitVibrationPulseIfEnabled(
+            durationMs: AlarmChimeGenerator.toneBDurationMs,
+          );
           if (!_isTokenActive(token)) return;
           await _awaitCancellableStep(vibrationOnlyBeatDuration, token);
         }

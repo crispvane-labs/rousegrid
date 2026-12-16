@@ -633,7 +633,8 @@ class MainActivity : FlutterActivity() {
             }
 
             "triggerVibrationPulse" -> {
-                triggerAlarmVibrationPulse()
+                val durationMs = (call.argument<Number>("durationMs")?.toLong() ?: 280L)
+                triggerAlarmVibrationPulse(durationMs)
                 result.success(null)
             }
 
@@ -939,16 +940,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun triggerAlarmVibrationPulse() {
+    private fun triggerAlarmVibrationPulse(durationMs: Long = 280L) {
         try {
             if (RousegridAlarmScheduler.isFocusOrDoNotDisturbActive(applicationContext)) return
             val vibrator = resolveVibrator() ?: return
             if (!vibrator.hasVibrator()) return
-            val timings = longArrayOf(0L, 300L, 140L, 380L)
+            val clampedMs = durationMs.coerceIn(80L, 1000L)
+            // Emit strictly 1 single vibration per audible alarm tone (1 vibration per time).
             val effect = if (vibrator.hasAmplitudeControl()) {
-                VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 255), -1)
+                VibrationEffect.createOneShot(clampedMs, 255)
             } else {
-                VibrationEffect.createWaveform(timings, -1)
+                VibrationEffect.createOneShot(clampedMs, VibrationEffect.DEFAULT_AMPLITUDE)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)

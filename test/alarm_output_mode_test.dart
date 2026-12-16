@@ -62,7 +62,7 @@ void main() {
 
       expect(bridge.vibrationPulseCalls, 0);
       expect(bridge.stopVibrationCalls, 0);
-      expect(bridge.playedWavBytesCount, 4);
+      expect(bridge.playedWavBytesCount, 8);
       expect(bridge.lastPlayedBundledAsset, PresetMessageModel.bundledEnglishAsset);
     });
 
@@ -81,30 +81,39 @@ void main() {
         maxSpokenLoopsForTesting: 2,
       );
 
-      final chimeLen = AlarmChimeGenerator.buildTwoNonVerbalSoundsPairWav().length;
+      final tone1Len = AlarmChimeGenerator.buildFirstNonVerbalToneWav().length;
+      final tone2Len = AlarmChimeGenerator.buildSecondNonVerbalToneWav().length;
       expect(
         bridge.eventTrace,
         equals([
+          // Cycle 1: 4 audible alarm tones, each paired simultaneously with 1 vibration (1 vibration per tone)
           'vibratePulse',
-          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$tone1Len:wait=true',
           'vibratePulse',
-          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$tone2Len:wait=true',
+          'vibratePulse',
+          'wavBytes:$tone1Len:wait=true',
+          'vibratePulse',
+          'wavBytes:$tone2Len:wait=true',
           'pause:2000ms',
-          'vibratePulse',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
           'pause:2000ms',
+          // Cycle 2: same 1-vibration-per-audible-tone principle in the repeating alarm loop
           'vibratePulse',
-          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$tone1Len:wait=true',
           'vibratePulse',
-          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$tone2Len:wait=true',
+          'vibratePulse',
+          'wavBytes:$tone1Len:wait=true',
+          'vibratePulse',
+          'wavBytes:$tone2Len:wait=true',
           'pause:2000ms',
-          'vibratePulse',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
           'stopVibration',
           'stopPlayback',
         ]),
       );
-      expect(bridge.vibrationPulseCalls, 6);
+      expect(bridge.vibrationPulseCalls, 8);
     });
 
     test('Vibration Only mode emits strictly zero speaker audio calls and enforces max time limit cutoff', () async {

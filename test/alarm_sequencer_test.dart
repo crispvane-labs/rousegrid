@@ -61,25 +61,32 @@ void main() {
         maxSpokenLoopsForTesting: 3,
       );
 
-      final chimeLen = AlarmChimeGenerator.buildTwoNonVerbalSoundsPairWav().length;
+      final tone1Len = AlarmChimeGenerator.buildFirstNonVerbalToneWav().length;
+      final tone2Len = AlarmChimeGenerator.buildSecondNonVerbalToneWav().length;
       expect(
         bridge.eventTrace,
         equals([
-          // Cycle 1: 2 non-verbal sounds twice -> 2s pause -> spoken message -> 2s pause
-          'wavBytes:$chimeLen:wait=true',
-          'wavBytes:$chimeLen:wait=true',
+          // Cycle 1: 2 non-verbal sounds twice (Tone 1, Tone 2, Tone 1, Tone 2) -> 2s pause -> spoken message -> 2s pause
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
           'pause:2000ms',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
           'pause:2000ms',
           // Cycle 2: 2 non-verbal sounds twice -> 2s pause -> spoken message -> 2s pause
-          'wavBytes:$chimeLen:wait=true',
-          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
           'pause:2000ms',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
           'pause:2000ms',
           // Cycle 3: 2 non-verbal sounds twice -> 2s pause -> spoken message -> stop
-          'wavBytes:$chimeLen:wait=true',
-          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
           'pause:2000ms',
           'bundled:assets/audio/preset_zh_kore.wav:wait=true',
           'stopPlayback',

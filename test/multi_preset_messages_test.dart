@@ -80,12 +80,15 @@ void main() {
         maxSpokenLoopsForTesting: 1,
       );
 
-      final chimeLen = AlarmChimeGenerator.buildTwoNonVerbalSoundsPairWav().length;
+      final tone1Len = AlarmChimeGenerator.buildFirstNonVerbalToneWav().length;
+      final tone2Len = AlarmChimeGenerator.buildSecondNonVerbalToneWav().length;
       expect(
         bridge.eventTrace,
         equals([
-          'wavBytes:$chimeLen:wait=true',
-          'wavBytes:$chimeLen:wait=true',
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
+          'wavBytes:$tone1Len:wait=true',
+          'wavBytes:$tone2Len:wait=true',
           'pause:2000ms',
           'bundled:assets/audio/preset_en_kore.wav:wait=true',
           'pause:350ms',
