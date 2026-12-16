@@ -560,6 +560,7 @@ class _DiemleafCalendarEventEditorSheetState
                       onPressed: () async {
                         _markSheetButtonTapped(
                           'calendar_event_start_date_button',
+                          exclusiveGroup: 'start_date_time',
                         );
                         RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafDatePickerDialog(
@@ -598,6 +599,7 @@ class _DiemleafCalendarEventEditorSheetState
                       onPressed: () async {
                         _markSheetButtonTapped(
                           'calendar_event_start_time_button',
+                          exclusiveGroup: 'start_date_time',
                         );
                         RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafSetTimeDialog(
