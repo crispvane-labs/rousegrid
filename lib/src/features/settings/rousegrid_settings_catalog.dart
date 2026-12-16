@@ -386,11 +386,11 @@ class RousegridSettingsCatalog {
     RousegridHowToGuideEntry(
       id: 'edit_calendar_event_and_recurrence_scheduling',
       title: 'Edit Alarm & Recurrence Scheduling',
-      tags: ['calendar', 'schedule', 'repeat', 'pinned', 'time-travel', 'preset'],
+      tags: ['calendar', 'schedule', 'repeat', 'time-travel', 'preset'],
       body:
           'Tap Edit Alarm (or the alarm date/time) in Daily Wake-Up Alarm '
           'to open the integrated Diemleaf alarm & preset message editor: '
-          'toggle important wake-up alarms between Not Pinned and Pinned, enter '
+          'enter '
           'times via the auto-highlighted Set Time number pad, jump across '
           'months/years via Time Travel (e.g., "Dec 2027" or "+2 weeks"), '
           'set plain-English duration limits, configure custom recurrences, '

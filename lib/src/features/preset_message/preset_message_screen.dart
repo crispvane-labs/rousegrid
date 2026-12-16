@@ -922,51 +922,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Row(
-                                  children: [
-                                    if (ctrl.dailySchedule.isPinned) ...[
-                                      Container(
-                                        key: const Key(
-                                          'scheduled_event_pinned_badge',
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.onSurface,
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                          border: Border.all(
-                                            color: colorScheme.surface,
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          'Pinned',
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: colorScheme.surface,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                    ],
-                                    Expanded(
-                                      child: Semantics(
-                                        header: true,
-                                        child: Text(
-                                          'Daily Wake-Up Alarm',
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                      ),
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    'Daily Wake-Up Alarm',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ],

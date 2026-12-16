@@ -176,7 +176,6 @@ class DailyAlarmSchedule {
     this.minute = defaultMinute,
     this.isEnabled = false,
     this.title = defaultTitle,
-    this.isPinned = false,
     this.startDateIso,
     this.endDateIso,
     this.endHour = defaultEndHour,
@@ -209,7 +208,6 @@ class DailyAlarmSchedule {
   final int minute;
   final bool isEnabled;
   final String title;
-  final bool isPinned;
   final String? startDateIso;
   final String? endDateIso;
   final int endHour;
@@ -290,7 +288,6 @@ class DailyAlarmSchedule {
     int? minute,
     bool? isEnabled,
     String? title,
-    bool? isPinned,
     String? startDateIso,
     bool clearStartDate = false,
     String? endDateIso,
@@ -320,7 +317,6 @@ class DailyAlarmSchedule {
       minute: minute ?? this.minute,
       isEnabled: isEnabled ?? this.isEnabled,
       title: title ?? this.title,
-      isPinned: isPinned ?? this.isPinned,
       startDateIso: clearStartDate ? null : (startDateIso ?? this.startDateIso),
       endDateIso: clearEndDate ? null : (endDateIso ?? this.endDateIso),
       endHour: endHour ?? this.endHour,
@@ -714,7 +710,6 @@ class DailyAlarmSchedule {
     'minute': minute,
     'isEnabled': isEnabled,
     'title': title,
-    'isPinned': isPinned,
     if (startDateIso != null) 'startDateIso': startDateIso,
     if (endDateIso != null) 'endDateIso': endDateIso,
     'endHour': endHour,
@@ -755,7 +750,6 @@ class DailyAlarmSchedule {
           minute: m,
           isEnabled: en is bool ? en : false,
           title: (map['title'] as String?) ?? defaultTitle,
-          isPinned: (map['isPinned'] as bool?) ?? false,
           startDateIso: map['startDateIso'] as String?,
           endDateIso: map['endDateIso'] as String?,
           endHour: validEnd ? rawEndH : defaultEndHour,
@@ -833,7 +827,6 @@ class DailyAlarmSchedule {
           other.minute == minute &&
           other.isEnabled == isEnabled &&
           other.title == title &&
-          other.isPinned == isPinned &&
           other.startDateIso == startDateIso &&
           other.endDateIso == endDateIso &&
           other.endHour == endHour &&
@@ -860,7 +853,6 @@ class DailyAlarmSchedule {
     minute,
     isEnabled,
     title,
-    isPinned,
     startDateIso,
     endDateIso,
     endHour,

@@ -68,7 +68,6 @@ void main() {
         minute: 30,
         isEnabled: true,
         title: 'Hydrate Before Coffee',
-        isPinned: true,
         startDateIso: '2026-12-14', // Monday
         repeatPreset: AlarmRepeatPreset.custom,
         customInterval: 1,
@@ -98,12 +97,11 @@ void main() {
         monWedFri.toStorageJson(),
       );
       expect(roundTripped, monWedFri);
-      expect(roundTripped.isPinned, isTrue);
       expect(roundTripped.effectiveTitle, 'Hydrate Before Coffee');
     });
 
     testWidgets(
-      'opens Diemleaf Edit Alarm sheet, toggles Not Pinned / Pinned monochrome button, auto-highlights Set Time number pad, updates duration, saves alert & tags, and supports two-step Confirm Deletion',
+      'opens Diemleaf Edit Alarm sheet without any Pinned button, auto-highlights Set Time number pad, updates duration, saves alert & tags, and supports two-step Confirm Deletion',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1344, 2992);
         tester.view.devicePixelRatio = 2.625;
@@ -132,13 +130,12 @@ void main() {
         );
         expect(find.text('Edit Alarm'), findsWidgets);
 
-        // 1. Verify initial 'Not Pinned' button -> tap -> changes to 'Pinned' (no star icon).
-        final pinBtn = find.byKey(const Key('calendar_event_pinned_button'));
-        expect(find.text('Not Pinned'), findsOneWidget);
-        expect(find.byIcon(Icons.star), findsNothing);
-        await tester.tap(pinBtn);
-        await tester.pumpAndSettle();
-        expect(find.text('Pinned'), findsOneWidget);
+        // 1. Verify Pinned / Not Pinned button and star icon are completely removed.
+        expect(
+          find.byKey(const Key('calendar_event_pinned_button')),
+          findsNothing,
+        );
+        expect(find.text('Pinned'), findsNothing);
         expect(find.text('Not Pinned'), findsNothing);
         expect(find.byIcon(Icons.star), findsNothing);
 
@@ -245,7 +242,6 @@ void main() {
         expect(controller.dailySchedule.isEnabled, isTrue);
         expect(controller.dailySchedule.hour, 6);
         expect(controller.dailySchedule.minute, 15);
-        expect(controller.dailySchedule.isPinned, isTrue);
         expect(controller.dailySchedule.effectiveTitle, 'Drink Water First Alarm');
         expect(controller.maxAlertMinutes, 25);
         expect(
@@ -254,7 +250,7 @@ void main() {
         );
         expect(
           find.byKey(const Key('scheduled_event_pinned_badge')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.byIcon(Icons.star), findsNothing);
         expect(find.text('Drink Water First Alarm'), findsOneWidget);
@@ -280,7 +276,6 @@ void main() {
         expect(controller.dailySchedule.isEnabled, isFalse);
         expect(controller.dailySchedule.hour, 7);
         expect(controller.dailySchedule.minute, 0);
-        expect(controller.dailySchedule.isPinned, isFalse);
       },
     );
   });

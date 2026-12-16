@@ -135,7 +135,6 @@ class _DiemleafCalendarEventEditorSheet extends StatefulWidget {
 
 class _DiemleafCalendarEventEditorSheetState
     extends State<_DiemleafCalendarEventEditorSheet> {
-  late bool _isPinned;
   late final TextEditingController _titleController;
   late DateTime _startDate;
   late TimeOfDay _startTime;
@@ -211,7 +210,6 @@ class _DiemleafCalendarEventEditorSheetState
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    _isPinned = s.isPinned;
     _titleController = TextEditingController(text: s.effectiveTitle);
     _startDate = DailyAlarmSchedule.parseIsoDate(s.startDateIso) ?? today;
     _startTime = TimeOfDay(hour: s.hour, minute: s.minute);
@@ -676,7 +674,6 @@ class _DiemleafCalendarEventEditorSheetState
       minute: _startTime.minute,
       isEnabled: _alertChoice.armsAlarm,
       title: cleanTitle,
-      isPinned: _isPinned,
       startDateIso: DailyAlarmSchedule.formatIsoDate(_startDate),
       endDateIso: DailyAlarmSchedule.formatIsoDate(_endDate),
       endHour: _endTime.hour,
@@ -787,35 +784,6 @@ class _DiemleafCalendarEventEditorSheetState
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 12),
-
-            // 'Not Pinned' / 'Pinned' dynamic monochrome toggle button (no star icon)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Semantics(
-                button: true,
-                toggled: _isPinned,
-                selected: _isPinned,
-                label: _isPinned ? 'Pinned' : 'Not Pinned',
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: OutlinedButton(
-                    key: const Key('calendar_event_pinned_button'),
-                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                      isLight: isLight,
-                      isTapped: _isPinned,
-                    ),
-                    onPressed: () {
-                      RousegridKeyboardDismiss.hide(context);
-                      setState(() {
-                        _isPinned = !_isPinned;
-                      });
-                    },
-                    child: Text(_isPinned ? 'Pinned' : 'Not Pinned'),
-                  ),
-                ),
-              ),
             ),
             const SizedBox(height: 14),
 
