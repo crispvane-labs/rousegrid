@@ -1078,6 +1078,7 @@ class _DiemleafCalendarEventEditorSheetState
                               : () {
                                   _markSheetButtonTapped(
                                     'archived_presets_top_add_button',
+                                    exclusiveGroup: 'archived_preset_actions',
                                   );
                                   if (ctrl.presetSearchQuery
                                       .trim()
@@ -1287,8 +1288,15 @@ class _DiemleafCalendarEventEditorSheetState
     final entryFocusNode = _entryFocusNodes[entry.id]!;
     final isSavedActive = ctrl.isEntrySavedAndActive(entryIndex);
     final isLight = theme.brightness == Brightness.light;
+    final actionGroup = isPrimaryActiveSlot
+        ? 'primary_preset_actions'
+        : 'archived_preset_actions';
+    final setActiveBtnId = 'set_active_preset_button_$entryIndex';
+    final isSetActiveHighlighted = _tappedSheetGroups.containsKey(actionGroup)
+        ? _isSheetButtonTapped(setActiveBtnId)
+        : isSavedActive;
     final activeBtnStates = <WidgetState>{
-      if (isSavedActive) WidgetState.selected,
+      if (isSetActiveHighlighted) WidgetState.selected,
     };
     final activeBg = RousegridMonochromeTheme.resolveDynamicButtonContainer(
       isLight: isLight,
@@ -1370,6 +1378,10 @@ class _DiemleafCalendarEventEditorSheetState
                     onPressed: ctrl.isBusy
                         ? null
                         : () async {
+                            _markSheetButtonTapped(
+                              setActiveBtnId,
+                              exclusiveGroup: actionGroup,
+                            );
                             RousegridKeyboardDismiss.hide(context);
                             final ok = await ctrl.setActivePresetAt(entryIndex);
                             if (ok &&
@@ -1411,6 +1423,7 @@ class _DiemleafCalendarEventEditorSheetState
                         : () {
                             _markSheetButtonTapped(
                               'clear_preset_text_button_$entryIndex',
+                              exclusiveGroup: actionGroup,
                             );
                             ctrl.updateDraftMessageAt(entryIndex, '');
                             if (_errorMessage != null) {
@@ -1439,6 +1452,7 @@ class _DiemleafCalendarEventEditorSheetState
                       : () async {
                           _markSheetButtonTapped(
                             'save_preset_entry_button_$entryIndex',
+                            exclusiveGroup: actionGroup,
                           );
                           RousegridKeyboardDismiss.hide(context);
                           final ok = await ctrl.savePresetEntryAt(entryIndex);
@@ -1469,6 +1483,7 @@ class _DiemleafCalendarEventEditorSheetState
                         : () {
                             _markSheetButtonTapped(
                               'add_preset_message_button_$entryIndex',
+                              exclusiveGroup: actionGroup,
                             );
                             final newId = ctrl.addPresetMessageAfter(
                               entryIndex,
@@ -1507,6 +1522,7 @@ class _DiemleafCalendarEventEditorSheetState
                     onPressed: () {
                       _markSheetButtonTapped(
                         'delete_preset_message_button_$entryIndex',
+                        exclusiveGroup: actionGroup,
                       );
                       ctrl.deletePresetMessageAt(entryIndex);
                     },
