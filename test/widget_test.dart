@@ -34,10 +34,12 @@ void main() {
         ),
         findsNothing,
       );
-      expect(
-        find.textContaining('English (English · en-AU)'),
-        findsOneWidget,
-      );
+      // Auto-Personalized Voice informational card is removed from UI, while
+      // automatic language personalization & AI/native female voice narration remain active.
+      expect(find.byKey(const Key('detected_language_card')), findsNothing);
+      expect(find.textContaining('Auto-Personalized Voice:'), findsNothing);
+      expect(controller.detectedLanguage.bcp47Tag, 'en-AU');
+
       final saveFinder = find.byKey(const Key('save_preset_button'));
       final previewFinder = find.byKey(const Key('preview_voice_button'));
       expect(tester.getSize(saveFinder).height, greaterThanOrEqualTo(48));
@@ -45,15 +47,14 @@ void main() {
       expect(find.text('Preview Voice'), findsOneWidget);
       expect(find.text('Preview Female Voice'), findsNothing);
 
-      // 2. Switch to Mandarin chip -> updates voice profile to Mandarin Chinese (zh-CN).
+      // 2. Switch to Mandarin chip -> updates controller voice profile to Mandarin Chinese (zh-CN)
+      // without displaying the removed Auto-Personalized Voice informational card.
       final mandarinChip = find.byKey(const Key('preset_chip_mandarin'));
       await tester.ensureVisible(mandarinChip);
       await tester.tap(mandarinChip);
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Mandarin Chinese (简体中文 · zh-CN)'),
-        findsOneWidget,
-      );
+      expect(controller.detectedLanguage.bcp47Tag, 'zh-CN');
+      expect(find.textContaining('Auto-Personalized Voice:'), findsNothing);
 
       // 3. Preview Mandarin female voice -> routes to speaker, shows Stop Preview while active,
       // stops cleanly on manual tap, and also auto-clears Stop Preview on natural completion.

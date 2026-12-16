@@ -1009,7 +1009,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     final alarm = _alarmController;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final detected = ctrl.detectedLanguage;
     _syncEntryControllers();
     final entries = ctrl.draftEntries;
     final visibleIndices = ctrl.filteredDraftEntryIndices;
@@ -1790,57 +1789,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                       );
                     },
                   ),
-
-                  // Detected Language & Female Voice Personalization Card
-                  Card(
-                    key: const Key('detected_language_card'),
-                    elevation: 0,
-                    color: colorScheme.surfaceContainerHighest,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.graphic_eq,
-                                color: colorScheme.primary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Auto-Personalized Voice: ${detected.badgeLabel}',
-                                  key: const Key('detected_language_label'),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            detected.femaleVoiceProfile,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Engine tier: ${ctrl.activeTier.label}',
-                            key: const Key('active_voice_tier_label'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
 
                   // Primary Action Buttons (>= 48x48 dp WCAG 2.2 AA touch targets)
                   Wrap(
