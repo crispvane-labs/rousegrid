@@ -78,6 +78,9 @@ class PresetMessageModel {
   /// and prevents synthesis memory exhaustion).
   static const int maxCharacters = 280;
 
+  /// Hard ceiling on total saved/draft `'Preset Spoken Reminder Messages'`.
+  static const int maxPresetMessages = 88;
+
   /// Default wake-up reminder matching bundled `assets/audio/preset_en_kore.wav`.
   static const String defaultEnglishCoffeeMessage =
       'Good morning. Please do not drink coffee first thing after waking up. '
@@ -160,13 +163,17 @@ class PresetMessageModel {
     return 'kore_${safeTag}_$hex.wav';
   }
 
-  /// Encodes a list of validated preset messages to compact JSON for storage.
+  /// Encodes a list of validated preset messages to compact JSON for storage
+  /// (capped at [maxPresetMessages]).
   static String encodeMessagesJson(List<String> messages) {
-    return jsonEncode(messages);
+    if (messages.length <= maxPresetMessages) {
+      return jsonEncode(messages);
+    }
+    return jsonEncode(messages.take(maxPresetMessages).toList());
   }
 
-  /// Decodes a persisted JSON array of preset messages, returning only valid
-  /// normalized entries (or an empty list if malformed).
+  /// Decodes a persisted JSON array of preset messages, returning at most
+  /// [maxPresetMessages] valid normalized entries (or an empty list if malformed).
   static List<String> decodeMessagesJson(String? rawJson) {
     if (rawJson == null || rawJson.trim().isEmpty) return const <String>[];
     try {
@@ -178,6 +185,9 @@ class PresetMessageModel {
           final check = validate(item);
           if (check.isValid) {
             valid.add(check.sanitizedMessage);
+            if (valid.length >= maxPresetMessages) {
+              break;
+            }
           }
         }
       }

@@ -27,6 +27,9 @@ class PresetMarkdownCodec {
       final norm = PresetMessageModel.normalize(raw);
       if (norm.isNotEmpty) {
         cleaned.add(norm);
+        if (cleaned.length >= PresetMessageModel.maxPresetMessages) {
+          break;
+        }
       }
     }
     if (cleaned.isEmpty) {
@@ -157,6 +160,9 @@ class PresetMarkdownCodec {
       }
       if (clean.isNotEmpty) {
         sanitizedOut.add(clean);
+        if (sanitizedOut.length >= PresetMessageModel.maxPresetMessages) {
+          break;
+        }
       }
     }
     return List<String>.unmodifiable(sanitizedOut);

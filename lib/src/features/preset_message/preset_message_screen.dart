@@ -315,7 +315,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
               alignLabelWithHint: true,
               border: const OutlineInputBorder(),
               helperText:
-                  '$entryRuneCount / ${PresetMessageModel.maxCharacters} characters',
+                  '$entryRuneCount / ${PresetMessageModel.maxCharacters} characters · '
+                  '${ctrl.draftEntries.length} / ${PresetMessageModel.maxPresetMessages} presets',
               errorText: ctrl.validationErrorForEntry(entry.id),
               errorMaxLines: 3,
             ),
@@ -368,10 +369,11 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                 constraints: const BoxConstraints(minHeight: 48),
                 child: OutlinedButton.icon(
                   key: Key('add_preset_message_button_$entryIndex'),
-                  onPressed: isRinging
+                  onPressed: (isRinging || ctrl.isAtMaxPresetMessages)
                       ? null
                       : () {
                           final newId = ctrl.addPresetMessageAfter(entryIndex);
+                          if (newId == null) return;
                           if (!_archivedPresetsExpanded) {
                             setState(() {
                               _archivedPresetsExpanded = true;
@@ -403,6 +405,20 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                 ),
             ],
           ),
+          if (ctrl.isAtMaxPresetMessages) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Maximum of ${PresetMessageModel.maxPresetMessages} Preset Spoken '
+              'Reminder Messages reached (${ctrl.draftEntries.length} / '
+              '${PresetMessageModel.maxPresetMessages}). Delete an archived '
+              'reminder to add another.',
+              key: Key('max_preset_messages_limit_note_$entryIndex'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -51,9 +51,13 @@ class RousegridPortabilityCodec {
         if (PresetMessageModel.validate(m).isValid)
           PresetMessageModel.normalize(m),
     ];
-    final effectiveMessages = cleanMessages.isEmpty
-        ? const <String>[PresetMessageModel.defaultEnglishCoffeeMessage]
+    final cappedMessages =
+        cleanMessages.length > PresetMessageModel.maxPresetMessages
+        ? cleanMessages.take(PresetMessageModel.maxPresetMessages).toList()
         : cleanMessages;
+    final effectiveMessages = cappedMessages.isEmpty
+        ? const <String>[PresetMessageModel.defaultEnglishCoffeeMessage]
+        : cappedMessages;
     final clampedActive = activePresetIndex.clamp(
       0,
       effectiveMessages.length - 1,
@@ -128,6 +132,11 @@ class RousegridPortabilityCodec {
           if (item is String) {
             final check = PresetMessageModel.validate(item);
             if (check.isValid) {
+              if (messages.length >= PresetMessageModel.maxPresetMessages) {
+                throw const FormatException(
+                  'Backup exceeds the maximum of 88 Preset Spoken Reminder Messages.',
+                );
+              }
               messages.add(check.sanitizedMessage);
             }
           }

@@ -111,6 +111,8 @@ class PresetMessageController extends ChangeNotifier {
   List<PresetMessageEntry> get draftEntries =>
       List<PresetMessageEntry>.unmodifiable(_draftEntries);
   List<String> get savedMessages => List<String>.unmodifiable(_savedMessages);
+  bool get isAtMaxPresetMessages =>
+      _draftEntries.length >= PresetMessageModel.maxPresetMessages;
   String get presetSearchQuery => _presetSearchQuery;
 
   /// Returns the zero-based indices into [draftEntries] matching
@@ -799,8 +801,17 @@ class PresetMessageController extends ChangeNotifier {
 
   /// Inserts a new archived `'Preset Spoken Reminder Message'` textbox directly
   /// below [index] without changing which single preset is currently Active,
-  /// and returns its stable entry ID so the UI can focus it cleanly.
-  String addPresetMessageAfter(int index, {String initialText = ''}) {
+  /// and returns its stable entry ID so the UI can focus it cleanly (or `null`
+  /// when the maximum of `88` preset messages has already been reached).
+  String? addPresetMessageAfter(int index, {String initialText = ''}) {
+    if (_draftEntries.length >= PresetMessageModel.maxPresetMessages) {
+      _statusIsWarning = true;
+      _statusBanner =
+          'Only a maximum of ${PresetMessageModel.maxPresetMessages} '
+          'Preset Spoken Reminder Messages can be set and saved.';
+      notifyListeners();
+      return null;
+    }
     if (!_isInitialized) _mutatedBeforeInit.add('message');
     final insertAt = (index + 1).clamp(1, _draftEntries.length);
     final newId = 'msg_${++_entryIdCounter}';
@@ -1471,6 +1482,14 @@ class PresetMessageController extends ChangeNotifier {
   /// Validates and saves all preset messages locally (and pre-synthesizes cached
   /// lifelike `Kore` `.wav` files if optional consented neural pre-synthesis is active).
   Future<bool> savePresetMessage() async {
+    if (_draftEntries.length > PresetMessageModel.maxPresetMessages) {
+      _statusIsWarning = true;
+      _statusBanner =
+          'Only a maximum of ${PresetMessageModel.maxPresetMessages} '
+          'Preset Spoken Reminder Messages can be set and saved.';
+      notifyListeners();
+      return false;
+    }
     final normalizedList = <String>[];
     int? firstInvalidIndex;
     _entryValidationErrors.clear();
