@@ -13,7 +13,6 @@ import '../../voice/preset_message_model.dart';
 import '../calendar_alarm/edit_calendar_event_sheet.dart';
 import '../settings/rousegrid_settings_screen.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
-import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import 'preset_message_controller.dart';
 
 class PresetMessageScreen extends StatefulWidget {
@@ -1429,81 +1428,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 ),
                               ),
                             ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Feature 3: Maximum Alert Time Limit via In-App Number Pad (Default: 30 mins)
-                  Card(
-                    key: const Key('max_time_limit_card'),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.timer_outlined,
-                                color: colorScheme.primary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Semantics(
-                                  header: true,
-                                  child: Text(
-                                    'Max Alert Time Limit: '
-                                    '${AlertTimeLimitModel.summaryLabel(ctrl.maxAlertMinutes)}',
-                                    key: const Key(
-                                      'configured_time_limit_label',
-                                    ),
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Automatically stops the audio alert after this '
-                            'time limit if not stopped manually.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            child: OutlinedButton.icon(
-                              key: const Key('open_number_pad_button'),
-                              onPressed: alarm.isRinging
-                                  ? null
-                                  : () async {
-                                      final chosen =
-                                          await showMaxTimeLimitNumberPadDialog(
-                                            context: context,
-                                            initialMinutes:
-                                                ctrl.maxAlertMinutes,
-                                          );
-                                      if (chosen != null) {
-                                        await ctrl.setMaxAlertMinutes(chosen);
-                                      }
-                                    },
-                              icon: const Icon(Icons.dialpad),
-                              label: const Text(
-                                'Set Max Time Limit (Number Pad)',
-                              ),
-                            ),
                           ),
                         ],
                       ),

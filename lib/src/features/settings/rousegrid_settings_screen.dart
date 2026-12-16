@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../alarm/alert_time_limit_model.dart';
 import '../../interop/preset_markdown_codec.dart';
 import '../../search/boolean_query_engine.dart';
 import '../preset_message/preset_message_controller.dart';
+import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import 'rousegrid_settings_catalog.dart';
 
 Future<void> openRousegridSettingsScreen({
@@ -651,6 +653,62 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        );
+
+      case RousegridSettingsSectionKind.maxAlertTimeLimit:
+        return _SettingsSectionCard(
+          cardKey: Key('settings_section_card_${section.id}'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.timer_outlined, color: colorScheme.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Max Alert Time Limit: '
+                        '${AlertTimeLimitModel.summaryLabel(ctrl.maxAlertMinutes)}',
+                        key: const Key('configured_time_limit_label'),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              _buildBodyText(
+                theme,
+                'Automatically stops the audio alert after this time limit '
+                '(1–180 mins, default 30 mins) if not stopped manually.',
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: OutlinedButton.icon(
+                  key: const Key('open_number_pad_button'),
+                  onPressed: isRinging
+                      ? null
+                      : () async {
+                          final chosen =
+                              await showMaxTimeLimitNumberPadDialog(
+                                context: context,
+                                initialMinutes: ctrl.maxAlertMinutes,
+                              );
+                          if (chosen != null) {
+                            await ctrl.setMaxAlertMinutes(chosen);
+                          }
+                        },
+                  icon: const Icon(Icons.dialpad),
+                  label: const Text('Set Max Time Limit (Number Pad)'),
+                ),
               ),
             ],
           ),

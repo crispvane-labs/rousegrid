@@ -27,6 +27,7 @@ void main() {
             'Legal & Licenses',
             'Light or Dark mode',
             'Markdown Notes Folder & Live Sync',
+            'Max Alert Time Limit',
             'Offline Data Portability',
             'Privacy & Security',
             'Region, Time Zone & Daylight Saving Sync',

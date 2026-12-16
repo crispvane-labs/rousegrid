@@ -188,15 +188,48 @@ void main() {
       await tester.pumpWidget(RousegridApp(controller: controller));
       await tester.pumpAndSettle();
 
-      // 1. Default 30 mins shown on main screen.
+      // 1. Standalone Max Alert Time Limit card is NOT shown on the homescreen;
+      // it is nested alphabetically under Settings -> Max Alert Time Limit.
+      expect(find.byKey(const Key('max_time_limit_card')), findsNothing);
+      expect(
+        find.text('Max Alert Time Limit: 30 mins (Default)'),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
+      await tester.pumpAndSettle();
+
+      final settingsScrollable = find.descendant(
+        of: find.byKey(const Key('rousegrid_unified_settings_screen')),
+        matching: find.byType(Scrollable),
+      );
+      final maxLimitSectionBtn = find.byKey(
+        const Key('settings_section_button_max_alert_time_limit'),
+      );
+      await tester.scrollUntilVisible(
+        maxLimitSectionBtn,
+        140,
+        scrollable: settingsScrollable,
+      );
+      await tester.ensureVisible(maxLimitSectionBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(maxLimitSectionBtn);
+      await tester.pumpAndSettle();
+
       expect(
         find.text('Max Alert Time Limit: 30 mins (Default)'),
         findsOneWidget,
       );
 
-      // 2. Open number pad dialog.
+      // 2. Open number pad dialog from Settings -> Max Alert Time Limit.
       final openPadBtn = find.byKey(const Key('open_number_pad_button'));
+      await tester.scrollUntilVisible(
+        openPadBtn,
+        120,
+        scrollable: settingsScrollable,
+      );
       await tester.ensureVisible(openPadBtn);
+      await tester.pumpAndSettle();
       expect(tester.getSize(openPadBtn).height, greaterThanOrEqualTo(48));
       await tester.tap(openPadBtn);
       await tester.pumpAndSettle();
@@ -252,7 +285,13 @@ void main() {
       });
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        openPadBtn,
+        80,
+        scrollable: settingsScrollable,
+      );
       await tester.ensureVisible(openPadBtn);
+      await tester.pumpAndSettle();
       await tester.tap(openPadBtn);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -286,8 +325,34 @@ void main() {
       await tester.pumpWidget(RousegridApp(controller: controller));
       await tester.pumpAndSettle();
 
+      // Open Settings -> Max Alert Time Limit -> Set Max Time Limit (Number Pad).
+      await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
+      await tester.pumpAndSettle();
+      final settingsScrollable = find.descendant(
+        of: find.byKey(const Key('rousegrid_unified_settings_screen')),
+        matching: find.byType(Scrollable),
+      );
+      final maxLimitSectionBtn = find.byKey(
+        const Key('settings_section_button_max_alert_time_limit'),
+      );
+      await tester.scrollUntilVisible(
+        maxLimitSectionBtn,
+        140,
+        scrollable: settingsScrollable,
+      );
+      await tester.ensureVisible(maxLimitSectionBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(maxLimitSectionBtn);
+      await tester.pumpAndSettle();
+
       final openPadBtn = find.byKey(const Key('open_number_pad_button'));
+      await tester.scrollUntilVisible(
+        openPadBtn,
+        120,
+        scrollable: settingsScrollable,
+      );
       await tester.ensureVisible(openPadBtn);
+      await tester.pumpAndSettle();
       await tester.tap(openPadBtn);
       await tester.pumpAndSettle();
 

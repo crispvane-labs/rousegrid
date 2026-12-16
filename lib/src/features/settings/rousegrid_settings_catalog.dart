@@ -7,6 +7,7 @@ enum RousegridSettingsSectionKind {
   legalAndLicenses,
   lightOrDarkMode,
   markdownNotesFolderAndLiveSync,
+  maxAlertTimeLimit,
   offlineDataPortability,
   privacyAndSecurity,
   regionTimeZoneAndDaylightSavingSync,
@@ -222,6 +223,27 @@ class RousegridSettingsCatalog {
             'bidirectional live sync and under-one-second (500 ms) polling.',
       ),
       const RousegridSettingsSectionEntry(
+        kind: RousegridSettingsSectionKind.maxAlertTimeLimit,
+        id: 'max_alert_time_limit',
+        title: 'Max Alert Time Limit',
+        section: 'timelimit',
+        tags: [
+          'max',
+          'limit',
+          'minutes',
+          '30',
+          'numpad',
+          'number-pad',
+          'cutoff',
+          'timeout',
+          'timer',
+        ],
+        body:
+            'Configure the maximum alert time limit (1–180 minutes, default '
+            '30 mins) via the auto-highlighted in-app number pad before '
+            'Rousegrid automatically stops a ringing wake-up audio alert.',
+      ),
+      const RousegridSettingsSectionEntry(
         kind: RousegridSettingsSectionKind.offlineDataPortability,
         id: 'offline_data_portability',
         title: 'Offline Data Portability',
@@ -399,10 +421,11 @@ class RousegridSettingsCatalog {
       title: 'Max Alert Time Limit Number Pad',
       tags: ['numpad', 'minutes', '30-mins', 'select-all', 'cutoff'],
       body:
-          'Tap Set Max Time Limit (Number Pad) to set how many minutes '
-          '(1–180 mins, default 30 mins) the alarm may ring before stopping '
-          'automatically. The current minute value auto-highlights (Select '
-          'All) on open so typing a new digit replaces it immediately.',
+          'Open Settings -> Max Alert Time Limit -> Set Max Time Limit '
+          '(Number Pad) to set how many minutes (1–180 mins, default 30 mins) '
+          'the alarm may ring before stopping automatically. The current '
+          'minute value auto-highlights (Select All) on open so typing a new '
+          'digit replaces it immediately.',
     ),
     RousegridHowToGuideEntry(
       id: 'multilingual_preset_messages_add_delete_preview',
