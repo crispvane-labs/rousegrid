@@ -156,21 +156,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final saveBtn = find.byKey(const Key('save_preset_button'));
-        await tester.ensureVisible(saveBtn);
-        await tester.tap(saveBtn);
+        // Batch 6 Item 13/17: Save Preset Message & Preview Voice below Archived Preset Reminders are removed;
+        // save via the archived entry's Save button instead.
+        expect(find.byKey(const Key('save_preset_button')), findsNothing);
+        expect(find.byKey(const Key('preview_voice_button')), findsNothing);
+
+        final entrySave1 = find.byKey(const Key('save_preset_entry_button_1'));
+        await tester.ensureVisible(entrySave1);
+        await tester.tap(entrySave1);
         await tester.pumpAndSettle();
 
-        // After saving, only the single Active preset remains visible at top level in Edit Alarm,
-        // and the 2nd saved preset is nested under 'Archived Preset Reminders'.
-        expect(secondField, findsNothing);
-
-        final archivedBtn = find.byKey(
-          const Key('archived_preset_reminders_button'),
-        );
-        await tester.ensureVisible(archivedBtn);
-        await tester.tap(archivedBtn);
-        await tester.pumpAndSettle();
         expect(secondField, findsOneWidget);
 
         // Tap Delete next to Add on archived 2nd textbox -> removes 2nd textbox cleanly.

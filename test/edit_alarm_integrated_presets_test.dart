@@ -77,7 +77,6 @@ void main() {
           final archivedBtn = find.byKey(
             const Key('archived_preset_reminders_button'),
           );
-          final savePresetBtn = find.byKey(const Key('save_preset_button'));
           final sheetSaveBtn = find.byKey(
             const Key('calendar_event_save_button'),
           );
@@ -89,7 +88,9 @@ void main() {
           expect(setActiveBtn, findsOneWidget);
           expect(addBtn, findsOneWidget);
           expect(archivedBtn, findsOneWidget);
-          expect(savePresetBtn, findsOneWidget);
+          // Batch 6 Item 13/17: Save Preset Message & Preview Voice below Archived Preset Reminders are removed.
+          expect(find.byKey(const Key('save_preset_button')), findsNothing);
+          expect(find.byKey(const Key('preview_voice_button')), findsNothing);
 
           // Search box sits strictly above Preset Spoken Reminder Message textbox inside Edit Alarm.
           expect(

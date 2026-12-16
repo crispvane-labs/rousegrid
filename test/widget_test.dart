@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rousegrid/main.dart';
@@ -50,13 +48,11 @@ void main() {
       await tester.tap(editAlarmBtn);
       await tester.pumpAndSettle();
 
-      final saveFinder = find.byKey(const Key('save_preset_button'));
-      final previewFinder = find.byKey(const Key('preview_voice_button'));
-      await tester.ensureVisible(saveFinder);
-      await tester.pumpAndSettle();
-      expect(tester.getSize(saveFinder).height, greaterThanOrEqualTo(48));
-      expect(tester.getSize(previewFinder).height, greaterThanOrEqualTo(48));
-      expect(find.text('Preview Voice'), findsOneWidget);
+      // Batch 6 Item 13/17: Save Preset Message & Preview Voice buttons below Archived Preset Reminders are removed.
+      expect(find.byKey(const Key('save_preset_button')), findsNothing);
+      expect(find.byKey(const Key('preview_voice_button')), findsNothing);
+      expect(find.text('Save Preset Message'), findsNothing);
+      expect(find.text('Preview Voice'), findsNothing);
       expect(find.text('Preview Female Voice'), findsNothing);
 
       // 2. Verify removed example buttons ('English Coffee Reminder' and '中文早起提醒 (Mandarin)')
@@ -77,47 +73,7 @@ void main() {
       expect(controller.detectedLanguage.bcp47Tag, 'zh-CN');
       expect(find.textContaining('Auto-Personalized Voice:'), findsNothing);
 
-      // 3. Preview Mandarin female voice -> routes to speaker, shows Stop Preview while active,
-      // stops cleanly on manual tap, and also auto-clears Stop Preview on natural completion.
-      Completer<void>? activePreview;
-      bridge.onPlayHook = () {
-        activePreview = Completer<void>();
-        return activePreview!.future;
-      };
-      bridge.onStopHook = () {
-        if (activePreview != null && !activePreview!.isCompleted) {
-          activePreview!.complete();
-        }
-      };
-
-      await tester.ensureVisible(previewFinder);
-      await tester.tap(previewFinder);
-      await tester.pump();
-
-      final stopFinder = find.byKey(const Key('stop_preview_button'));
-      expect(stopFinder, findsOneWidget);
-      expect(
-        bridge.lastPlayedBundledAsset,
-        'assets/audio/preset_zh_kore.wav',
-      );
-
-      await tester.ensureVisible(stopFinder);
-      await tester.tap(stopFinder);
-      await tester.pumpAndSettle();
-      expect(stopFinder, findsNothing);
-
-      // Verify natural completion auto-hides Stop Preview (`MED-01`).
-      await tester.ensureVisible(previewFinder);
-      await tester.tap(previewFinder);
-      await tester.pump();
-      expect(stopFinder, findsOneWidget);
-      activePreview!.complete();
-      await tester.pumpAndSettle();
-      expect(stopFinder, findsNothing);
-      bridge.onPlayHook = null;
-      bridge.onStopHook = null;
-
-      // 4. Clear text via Clear Text button next to Set Active & try saving empty input via Save button next to Clear Text -> validation error shown.
+      // 3. Clear text via Clear Text button next to Set Active & try saving empty input via Save button next to Clear Text -> validation error shown.
       final clearBtn = find.byKey(const Key('clear_preset_text_button_0'));
       final entrySaveBtn = find.byKey(const Key('save_preset_entry_button_0'));
       await tester.ensureVisible(clearBtn);

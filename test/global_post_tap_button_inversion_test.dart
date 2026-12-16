@@ -148,16 +148,11 @@ void main() {
             tester.widget<ButtonStyleButton>(entrySaveFinder),
           );
 
-          final savePresetFinder = find.byKey(const Key('save_preset_button'));
-          await tester.ensureVisible(savePresetFinder);
-          await tester.pumpAndSettle();
-          await tester.tap(savePresetFinder);
-          await tester.pumpAndSettle();
-          expectInvertedForLightMode(
-            tester.widget<ButtonStyleButton>(savePresetFinder),
-          );
+          // Batch 6 Item 13/17: Save Preset Message & Preview Voice below Archived Preset Reminders are removed.
+          expect(find.byKey(const Key('save_preset_button')), findsNothing);
+          expect(find.byKey(const Key('preview_voice_button')), findsNothing);
 
-          // Flip to Dark Mode while Edit Alarm is open -> chip, Save, and Save Preset Message invert to white bg + black text
+          // Flip to Dark Mode while Edit Alarm is open -> chip and Save invert to white bg + black text
           await ctrl.setThemeModeName('dark');
           await tester.pumpAndSettle();
           final ActionChip tappedChipDark = tester.widget<ActionChip>(
@@ -173,9 +168,6 @@ void main() {
           );
           expectInvertedForDarkMode(
             tester.widget<ButtonStyleButton>(entrySaveFinder),
-          );
-          expectInvertedForDarkMode(
-            tester.widget<ButtonStyleButton>(savePresetFinder),
           );
 
           // Close Edit Alarm -> verify Edit Alarm button on Homescreen also stayed inverted in Dark Mode
