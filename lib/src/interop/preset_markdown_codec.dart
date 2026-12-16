@@ -19,6 +19,7 @@ class PresetMarkdownCodec {
   /// entries into clean, human-editable Markdown with YAML frontmatter.
   static String serializeMessages(
     List<String> messages, {
+    int activeIndex = 0,
     DateTime? updatedAt,
   }) {
     final cleaned = <String>[];
@@ -31,6 +32,7 @@ class PresetMarkdownCodec {
     if (cleaned.isEmpty) {
       cleaned.add(PresetMessageModel.defaultEnglishCoffeeMessage);
     }
+    final clampedActive = activeIndex.clamp(0, cleaned.length - 1);
 
     final stamp = (updatedAt ?? DateTime.now()).toUtc().toIso8601String();
     final buf = StringBuffer()
@@ -38,6 +40,7 @@ class PresetMarkdownCodec {
       ..writeln('title: $canonicalDocumentTitle')
       ..writeln('app: Rousegrid')
       ..writeln('schema_version: 1')
+      ..writeln('active_index: $clampedActive')
       ..writeln('message_count: ${cleaned.length}')
       ..writeln('updated_at: $stamp')
       ..writeln('---')
@@ -50,6 +53,23 @@ class PresetMarkdownCodec {
       buf.writeln('- $singleLine');
     }
     return buf.toString();
+  }
+
+  /// Extracts the zero-based `active_index` from YAML frontmatter if present.
+  static int? parseActiveIndex(String rawMarkdown) {
+    final normalized = rawMarkdown
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n');
+    if (!normalized.startsWith('---\n')) return null;
+    final endIdx = normalized.indexOf('\n---\n', 4);
+    if (endIdx == -1) return null;
+    final frontmatter = normalized.substring(4, endIdx);
+    final match = RegExp(
+      r'^active_index:\s*(\d+)\s*$',
+      multiLine: true,
+    ).firstMatch(frontmatter);
+    if (match == null) return null;
+    return int.tryParse(match.group(1) ?? '');
   }
 
   /// Parses an externally edited or cloud-synced Markdown document back into

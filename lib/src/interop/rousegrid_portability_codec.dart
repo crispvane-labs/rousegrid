@@ -11,6 +11,7 @@ import 'preset_markdown_codec.dart';
 class RousegridPortabilitySnapshot {
   const RousegridPortabilitySnapshot({
     required this.presetMessages,
+    this.activePresetIndex,
     this.dailySchedule,
     this.maxAlertMinutes,
     this.alarmOutputMode,
@@ -18,6 +19,7 @@ class RousegridPortabilitySnapshot {
   });
 
   final List<String> presetMessages;
+  final int? activePresetIndex;
   final DailyAlarmSchedule? dailySchedule;
   final int? maxAlertMinutes;
   final AlarmOutputMode? alarmOutputMode;
@@ -38,6 +40,7 @@ class RousegridPortabilityCodec {
 
   static String encodeBackupJson({
     required List<String> savedMessages,
+    int activePresetIndex = 0,
     required DailyAlarmSchedule dailySchedule,
     required int maxAlertMinutes,
     required AlarmOutputMode alarmOutputMode,
@@ -51,6 +54,10 @@ class RousegridPortabilityCodec {
     final effectiveMessages = cleanMessages.isEmpty
         ? const <String>[PresetMessageModel.defaultEnglishCoffeeMessage]
         : cleanMessages;
+    final clampedActive = activePresetIndex.clamp(
+      0,
+      effectiveMessages.length - 1,
+    );
 
     final scheduleJson =
         jsonDecode(dailySchedule.toStorageJson()) as Map<String, dynamic>;
@@ -60,9 +67,11 @@ class RousegridPortabilityCodec {
       'app': 'Rousegrid',
       'packageName': 'com.crispvanelabs.rousegrid',
       'zeroPii': true,
+      'activePresetIndex': clampedActive,
       'presetMessages': effectiveMessages,
       'markdownMirror': PresetMarkdownCodec.serializeMessages(
         effectiveMessages,
+        activeIndex: clampedActive,
       ),
       'dailySchedule': scheduleJson,
       'maxAlertMinutes': maxAlertMinutes.clamp(
@@ -166,8 +175,22 @@ class RousegridPortabilityCodec {
         themeMode = rawTheme as String;
       }
 
+      int? parsedActiveIdx;
+      final rawActiveIdx = map['activePresetIndex'];
+      if (rawActiveIdx is int) {
+        parsedActiveIdx = rawActiveIdx.clamp(0, messages.length - 1);
+      } else if (map['markdownMirror'] is String) {
+        final mdIdx = PresetMarkdownCodec.parseActiveIndex(
+          map['markdownMirror'] as String,
+        );
+        if (mdIdx != null) {
+          parsedActiveIdx = mdIdx.clamp(0, messages.length - 1);
+        }
+      }
+
       return RousegridPortabilitySnapshot(
         presetMessages: List<String>.unmodifiable(messages),
+        activePresetIndex: parsedActiveIdx,
         dailySchedule: schedule,
         maxAlertMinutes: maxMinutes,
         alarmOutputMode: outputMode,
@@ -182,8 +205,10 @@ class RousegridPortabilityCodec {
         'Selected file is neither a valid Rousegrid JSON backup nor a non-empty Markdown reminder list.',
       );
     }
+    final mdActive = PresetMarkdownCodec.parseActiveIndex(trimmed);
     return RousegridPortabilitySnapshot(
       presetMessages: List<String>.unmodifiable(markdownMessages),
+      activePresetIndex: mdActive?.clamp(0, markdownMessages.length - 1),
     );
   }
 }

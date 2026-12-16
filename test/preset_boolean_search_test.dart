@@ -98,15 +98,16 @@ void main() {
         await tester.ensureVisible(searchBox);
         expect(searchBox, findsOneWidget);
         expect(firstField, findsOneWidget);
-        expect(secondField, findsOneWidget);
+        // Homescreen hides non-active saved textboxes under 'Archived Preset Reminders' by default.
+        expect(secondField, findsNothing);
 
-        // Search textbox is positioned strictly above the 1st preset message textbox.
+        // Search textbox is positioned strictly above the active preset message textbox.
         expect(
           tester.getTopLeft(searchBox).dy,
           lessThan(tester.getTopLeft(firstField).dy),
         );
 
-        // Filter to Mandarin entry only using lang:zh OR 咖啡.
+        // Filter to archived Mandarin entry using lang:zh AND 温水 -> auto-reveals matching archived entry!
         await tester.enterText(searchBox, 'lang:zh AND 温水');
         await tester.pumpAndSettle();
 
@@ -132,9 +133,9 @@ void main() {
         await tester.tap(clearEmptyBtn);
         await tester.pumpAndSettle();
 
-        // Both preset message textboxes reappear intact!
+        // Clearing search restores homescreen to single active textbox + nested Archived Preset Reminders!
         expect(firstField, findsOneWidget);
-        expect(secondField, findsOneWidget);
+        expect(secondField, findsNothing);
         ctrl.dispose();
       },
     );

@@ -46,6 +46,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   late final bool _ownsScheduleCoordinator;
   bool _wasAlarmRinging = false;
   bool _showPresetSearchOperators = false;
+  bool _archivedPresetsExpanded = false;
 
   static const List<MapEntry<String, String>> _presetOperatorChips = [
     MapEntry('AND', ' AND '),
@@ -251,6 +252,247 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     if (confirmed == true && mounted) {
       await widget.controller.clearCachedAudioAndResetLocalData();
     }
+  }
+
+  Widget _buildPresetEntryEditor({
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required PresetMessageController ctrl,
+    required bool isRinging,
+    required int entryIndex,
+    required bool isPrimaryActiveSlot,
+    required int? archivedDisplayPosition,
+  }) {
+    final entry = ctrl.draftEntries[entryIndex];
+    final entryDetected = LanguageDetector.detect(entry.text);
+    final entryRuneCount = entry.text.runes.length;
+    final entryController = _entryControllers[entry.id]!;
+    final entryFocusNode = _entryFocusNodes[entry.id]!;
+    final isSavedActive = ctrl.isEntrySavedAndActive(entryIndex);
+    final isLight = theme.brightness == Brightness.light;
+    final activeBtnStates = <WidgetState>{
+      if (isSavedActive) WidgetState.selected,
+      if (isRinging) WidgetState.disabled,
+    };
+    final activeBg = RousegridMonochromeTheme.resolveDynamicButtonContainer(
+      isLight: isLight,
+      states: activeBtnStates,
+    );
+    final activeFg = RousegridMonochromeTheme.resolveDynamicButtonForeground(
+      isLight: isLight,
+      states: activeBtnStates,
+    );
+    final activeSide = RousegridMonochromeTheme.resolveDynamicButtonSide(
+      isLight: isLight,
+      states: activeBtnStates,
+    );
+
+    return Padding(
+      key: Key('preset_message_entry_block_${entry.id}'),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: isPrimaryActiveSlot
+                ? const Key('preset_message_textfield')
+                : Key('preset_message_textfield_$entryIndex'),
+            controller: entryController,
+            focusNode: entryFocusNode,
+            textDirection: entryDetected.isRtl
+                ? TextDirection.rtl
+                : TextDirection.ltr,
+            enabled: !isRinging,
+            minLines: 3,
+            maxLines: 6,
+            onTap: () => ctrl.setActiveEntryIndex(entryIndex),
+            onChanged: (val) => ctrl.updateDraftMessageAt(entryIndex, val),
+            decoration: InputDecoration(
+              labelText: isPrimaryActiveSlot
+                  ? 'Preset Spoken Reminder Message'
+                  : 'Archived Preset Reminder #${archivedDisplayPosition ?? entryIndex}',
+              hintText:
+                  'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
+              alignLabelWithHint: true,
+              border: const OutlineInputBorder(),
+              helperText:
+                  '$entryRuneCount / ${PresetMessageModel.maxCharacters} characters',
+              errorText: ctrl.validationErrorForEntry(entry.id),
+              errorMaxLines: 3,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              Semantics(
+                button: true,
+                selected: isSavedActive,
+                label: isSavedActive
+                    ? 'Set Active (currently active preset)'
+                    : 'Set Active',
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton.icon(
+                    key: Key('set_active_preset_button_$entryIndex'),
+                    style: ButtonStyle(
+                      backgroundColor: WidgetStatePropertyAll<Color>(activeBg),
+                      foregroundColor: WidgetStatePropertyAll<Color>(activeFg),
+                      iconColor: WidgetStatePropertyAll<Color>(activeFg),
+                      side: WidgetStatePropertyAll<BorderSide>(activeSide),
+                    ),
+                    onPressed: (ctrl.isBusy || isRinging)
+                        ? null
+                        : () async {
+                            final ok = await ctrl.setActivePresetAt(entryIndex);
+                            if (ok &&
+                                mounted &&
+                                !isPrimaryActiveSlot &&
+                                _archivedPresetsExpanded) {
+                              setState(() {
+                                _archivedPresetsExpanded = false;
+                              });
+                            }
+                          },
+                    icon: Icon(
+                      isSavedActive
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 18,
+                    ),
+                    label: const Text('Set Active'),
+                  ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: OutlinedButton.icon(
+                  key: Key('add_preset_message_button_$entryIndex'),
+                  onPressed: isRinging
+                      ? null
+                      : () {
+                          final newId = ctrl.addPresetMessageAfter(entryIndex);
+                          if (!_archivedPresetsExpanded) {
+                            setState(() {
+                              _archivedPresetsExpanded = true;
+                            });
+                          }
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) {
+                              _entryFocusNodes[newId]?.requestFocus();
+                            }
+                          });
+                        },
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add'),
+                ),
+              ),
+              if (!isPrimaryActiveSlot && ctrl.draftEntries.length > 1)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton.icon(
+                    key: Key('delete_preset_message_button_$entryIndex'),
+                    onPressed: isRinging
+                        ? null
+                        : () {
+                            ctrl.deletePresetMessageAt(entryIndex);
+                          },
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text('Delete'),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildArchivedPresetRemindersAccordionButton({
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required int archivedCount,
+    required bool expanded,
+    required VoidCallback onTap,
+  }) {
+    final bgColor = expanded ? colorScheme.onSurface : colorScheme.surface;
+    final fgColor = expanded ? colorScheme.surface : colorScheme.onSurface;
+    final borderColor = expanded ? colorScheme.onSurface : colorScheme.outline;
+
+    return Semantics(
+      button: true,
+      toggled: expanded,
+      label: 'Archived Preset Reminders ($archivedCount)',
+      child: Material(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: borderColor,
+            width: expanded ? 1.5 : 1.0,
+          ),
+        ),
+        child: InkWell(
+          key: const Key('archived_preset_reminders_button'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, size: 20, color: fgColor),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Archived Preset Reminders',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: fgColor,
+                        fontWeight: expanded
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    key: const Key('archived_preset_reminders_count_badge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: expanded
+                          ? colorScheme.surface
+                          : colorScheme.onSurface,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$archivedCount',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: expanded
+                            ? colorScheme.onSurface
+                            : colorScheme.surface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    color: fgColor,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openEditCalendarEventAlarmSheet() async {
@@ -715,11 +957,16 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                         if (ctrl.hasUnsavedChanges) {
                           final ok = await ctrl.savePresetMessage();
                           if (!ok) return;
+                          if (mounted && _archivedPresetsExpanded) {
+                            setState(() {
+                              _archivedPresetsExpanded = false;
+                            });
+                          }
                         }
                         unawaited(
                           alarm.triggerAlarm(
-                            presetMessage: ctrl.savedMessage,
-                            presetMessages: ctrl.savedMessages,
+                            presetMessage: ctrl.activeSavedMessage,
+                            presetMessages: ctrl.activeAlarmMessages,
                             maxAlertMinutes: ctrl.maxAlertMinutes,
                             outputMode: ctrl.alarmOutputMode,
                             onBeforeStart: ctrl.markPreviewInterruptedByAlarm,
@@ -1505,112 +1752,120 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                       ),
                     ),
 
-                  // Multi-Entry Preset Spoken Reminder Message Textboxes with Add & Delete Buttons
-                  for (final i in visibleIndices) ...[
-                    Builder(
-                      builder: (context) {
-                        final entry = entries[i];
-                        final entryDetected = LanguageDetector.detect(
-                          entry.text,
-                        );
-                        final entryRuneCount = entry.text.runes.length;
-                        final entryController = _entryControllers[entry.id]!;
-                        final entryFocusNode = _entryFocusNodes[entry.id]!;
+                  // Single Active 'Preset Spoken Reminder Message' Textbox on Homescreen
+                  // + 'Set Active' Button + Nested 'Archived Preset Reminders' Button
+                  Builder(
+                    builder: (context) {
+                      final activeIdx = ctrl.activePresetIndex;
+                      final showActiveTextbox = visibleIndices.contains(
+                        activeIdx,
+                      );
+                      final visibleArchivedIndices = <int>[
+                        for (final idx in visibleIndices)
+                          if (idx != activeIdx) idx,
+                      ];
+                      final totalArchivedCount =
+                          ctrl.archivedPresetIndices.length;
+                      final isArchivedOpen =
+                          _archivedPresetsExpanded ||
+                          (hasActiveSearch &&
+                              visibleArchivedIndices.isNotEmpty);
 
-                        return Padding(
-                          key: Key('preset_message_entry_block_${entry.id}'),
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              TextField(
-                                key: i == 0
-                                    ? const Key('preset_message_textfield')
-                                    : Key('preset_message_textfield_$i'),
-                                controller: entryController,
-                                focusNode: entryFocusNode,
-                                textDirection: entryDetected.isRtl
-                                    ? TextDirection.rtl
-                                    : TextDirection.ltr,
-                                enabled: !alarm.isRinging,
-                                minLines: 3,
-                                maxLines: 6,
-                                onTap: () => ctrl.setActiveEntryIndex(i),
-                                onChanged: (val) =>
-                                    ctrl.updateDraftMessageAt(i, val),
-                                decoration: InputDecoration(
-                                  labelText: i == 0
-                                      ? 'Preset Spoken Reminder Message'
-                                      : 'Preset Spoken Reminder Message #${i + 1}',
-                                  hintText:
-                                      'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
-                                  alignLabelWithHint: true,
-                                  border: const OutlineInputBorder(),
-                                  helperText:
-                                      '$entryRuneCount / ${PresetMessageModel.maxCharacters} characters',
-                                  errorText: ctrl.validationErrorForEntry(
-                                    entry.id,
-                                  ),
-                                  errorMaxLines: 3,
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (showActiveTextbox)
+                            _buildPresetEntryEditor(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              ctrl: ctrl,
+                              isRinging: alarm.isRinging,
+                              entryIndex: activeIdx,
+                              isPrimaryActiveSlot: true,
+                              archivedDisplayPosition: null,
+                            ),
+                          _buildArchivedPresetRemindersAccordionButton(
+                            theme: theme,
+                            colorScheme: colorScheme,
+                            archivedCount: hasActiveSearch
+                                ? visibleArchivedIndices.length
+                                : totalArchivedCount,
+                            expanded: isArchivedOpen,
+                            onTap: () {
+                              setState(() {
+                                _archivedPresetsExpanded =
+                                    !_archivedPresetsExpanded;
+                              });
+                            },
+                          ),
+                          if (isArchivedOpen) ...[
+                            const SizedBox(height: 10),
+                            Card(
+                              key: const Key('archived_preset_reminders_panel'),
+                              elevation: 0,
+                              color: colorScheme.surface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: colorScheme.outline,
+                                  width: 1.0,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 8,
-                                children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 48,
-                                    ),
-                                    child: OutlinedButton.icon(
-                                      key: Key('add_preset_message_button_$i'),
-                                      onPressed: alarm.isRinging
-                                          ? null
-                                          : () {
-                                              final newId = ctrl
-                                                  .addPresetMessageAfter(i);
-                                              WidgetsBinding.instance
-                                                  .addPostFrameCallback((_) {
-                                                    if (mounted) {
-                                                      _entryFocusNodes[newId]
-                                                          ?.requestFocus();
-                                                    }
-                                                  });
-                                            },
-                                      icon: const Icon(Icons.add, size: 18),
-                                      label: const Text('Add'),
-                                    ),
-                                  ),
-                                  if (i >= 1)
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 48,
-                                      ),
-                                      child: OutlinedButton.icon(
-                                        key: Key(
-                                          'delete_preset_message_button_$i',
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  14,
+                                  14,
+                                  6,
+                                ),
+                                child: visibleArchivedIndices.isEmpty
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 8,
                                         ),
-                                        onPressed: alarm.isRinging
-                                            ? null
-                                            : () {
-                                                ctrl.deletePresetMessageAt(i);
-                                              },
-                                        icon: const Icon(
-                                          Icons.delete_outline,
-                                          size: 18,
+                                        child: Text(
+                                          'No archived preset reminders yet. '
+                                          'Tap Add above to save additional '
+                                          'preset reminders here.',
+                                          key: const Key(
+                                            'archived_preset_reminders_empty_text',
+                                          ),
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
                                         ),
-                                        label: const Text('Delete'),
+                                      )
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          for (
+                                            int pos = 0;
+                                            pos < visibleArchivedIndices.length;
+                                            pos++
+                                          )
+                                            _buildPresetEntryEditor(
+                                              theme: theme,
+                                              colorScheme: colorScheme,
+                                              ctrl: ctrl,
+                                              isRinging: alarm.isRinging,
+                                              entryIndex:
+                                                  visibleArchivedIndices[pos],
+                                              isPrimaryActiveSlot: false,
+                                              archivedDisplayPosition: pos + 1,
+                                            ),
+                                        ],
                                       ),
-                                    ),
-                                ],
                               ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                        ],
+                      );
+                    },
+                  ),
 
                   // Detected Language & Female Voice Personalization Card
                   Card(
@@ -1674,8 +1929,13 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                           key: const Key('save_preset_button'),
                           onPressed: (ctrl.isBusy || alarm.isRinging)
                               ? null
-                              : () {
-                                  ctrl.savePresetMessage();
+                              : () async {
+                                  final ok = await ctrl.savePresetMessage();
+                                  if (ok && mounted && _archivedPresetsExpanded) {
+                                    setState(() {
+                                      _archivedPresetsExpanded = false;
+                                    });
+                                  }
                                 },
                           icon: const Icon(Icons.check_circle_outline),
                           label: const Text('Save Preset Message'),
@@ -1770,11 +2030,11 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                           Text(
                             ctrl.savedMessages.length > 1
                                 ? (ctrl.hasUnsavedChanges
-                                      ? 'Currently Saved Alarm Messages (${ctrl.savedMessages.length} · unsaved edits above)'
-                                      : 'Currently Saved Alarm Messages (${ctrl.savedMessages.length})')
+                                      ? 'Currently Active Alarm Message (${ctrl.savedMessages.length - 1} archived · unsaved edits above)'
+                                      : 'Currently Active Alarm Message (${ctrl.savedMessages.length - 1} archived)')
                                 : (ctrl.hasUnsavedChanges
-                                      ? 'Currently Saved Alarm Message (unsaved edits above)'
-                                      : 'Currently Saved Alarm Message'),
+                                      ? 'Currently Active Alarm Message (unsaved edits above)'
+                                      : 'Currently Active Alarm Message'),
                             style: theme.textTheme.labelLarge?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),

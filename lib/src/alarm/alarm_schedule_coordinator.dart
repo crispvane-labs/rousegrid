@@ -89,8 +89,8 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       _lastFiredTargetKey = minuteKey;
       unawaited(
         alarmController.triggerAlarm(
-          presetMessage: presetController.savedMessage,
-          presetMessages: presetController.savedMessages,
+          presetMessage: presetController.activeSavedMessage,
+          presetMessages: presetController.activeAlarmMessages,
           maxAlertMinutes: presetController.maxAlertMinutes,
           outputMode: presetController.alarmOutputMode,
           onBeforeStart: presetController.markPreviewInterruptedByAlarm,
@@ -185,8 +185,8 @@ class AlarmScheduleCoordinator extends ChangeNotifier {
       _lastFiredTargetKey = targetKey;
       unawaited(
         alarmController.triggerAlarm(
-          presetMessage: presetController.savedMessage,
-          presetMessages: presetController.savedMessages,
+          presetMessage: presetController.activeSavedMessage,
+          presetMessages: presetController.activeAlarmMessages,
           maxAlertMinutes: presetController.maxAlertMinutes,
           outputMode: presetController.alarmOutputMode,
           onBeforeStart: presetController.markPreviewInterruptedByAlarm,

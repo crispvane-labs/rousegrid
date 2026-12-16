@@ -145,9 +145,23 @@ void main() {
         await tester.tap(saveBtn);
         await tester.pumpAndSettle();
 
-        expect(find.text('Currently Saved Alarm Messages (2)'), findsOneWidget);
+        // After saving, only the single Active preset remains on the homescreen,
+        // and the 2nd saved preset is nested under 'Archived Preset Reminders'.
+        expect(
+          find.text('Currently Active Alarm Message (1 archived)'),
+          findsOneWidget,
+        );
+        expect(secondField, findsNothing);
 
-        // Tap Delete next to Add on 2nd textbox -> removes 2nd textbox cleanly.
+        final archivedBtn = find.byKey(
+          const Key('archived_preset_reminders_button'),
+        );
+        await tester.ensureVisible(archivedBtn);
+        await tester.tap(archivedBtn);
+        await tester.pumpAndSettle();
+        expect(secondField, findsOneWidget);
+
+        // Tap Delete next to Add on archived 2nd textbox -> removes 2nd textbox cleanly.
         await tester.ensureVisible(del1);
         await tester.tap(del1);
         await tester.pumpAndSettle();
