@@ -973,62 +973,7 @@ class _DiemleafCalendarEventEditorSheetState
             ),
           ),
         ),
-        const SizedBox(height: 10),
-
-        // Quick Multilingual Preset Chips (English & Mandarin)
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            MonochromeTrackableActionChip(
-              chipKey: const Key('preset_chip_english'),
-              tooltip: 'Load English morning coffee reminder example',
-              avatarIcon: Icons.record_voice_over,
-              label: 'English Coffee Reminder',
-              isTapped: _isSheetButtonTapped('preset_chip_english'),
-              onPressed: () {
-                _markSheetButtonTapped(
-                  'preset_chip_english',
-                  exclusiveGroup: 'quick_preset_chips',
-                );
-                ctrl.applyExamplePreset(
-                  PresetMessageModel.defaultEnglishCoffeeMessage,
-                );
-              },
-            ),
-            MonochromeTrackableActionChip(
-              chipKey: const Key('preset_chip_mandarin'),
-              tooltip: 'Load Mandarin Chinese morning coffee reminder example',
-              avatarIcon: Icons.translate,
-              label: '中文早起提醒 (Mandarin)',
-              isTapped: _isSheetButtonTapped('preset_chip_mandarin'),
-              onPressed: () {
-                _markSheetButtonTapped(
-                  'preset_chip_mandarin',
-                  exclusiveGroup: 'quick_preset_chips',
-                );
-                ctrl.applyExamplePreset(
-                  PresetMessageModel.defaultMandarinCoffeeMessage,
-                );
-              },
-            ),
-            MonochromeTrackableActionChip(
-              chipKey: const Key('preset_chip_clear'),
-              tooltip: 'Clear reminder textbox',
-              avatarIcon: Icons.clear,
-              label: 'Clear Text',
-              isTapped: _isSheetButtonTapped('preset_chip_clear'),
-              onPressed: () {
-                _markSheetButtonTapped(
-                  'preset_chip_clear',
-                  exclusiveGroup: 'quick_preset_chips',
-                );
-                ctrl.updateDraftMessage('');
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
 
         // Search Preset Messages (Boolean & Operators) strictly above active Preset Spoken Reminder Message textbox
         TextField(
@@ -1441,7 +1386,7 @@ class _DiemleafCalendarEventEditorSheetState
           ),
           const SizedBox(height: 8),
           Wrap(
-            spacing: 10,
+            spacing: 8,
             runSpacing: 8,
             children: [
               Semantics(
@@ -1455,6 +1400,9 @@ class _DiemleafCalendarEventEditorSheetState
                   child: OutlinedButton.icon(
                     key: Key('set_active_preset_button_$entryIndex'),
                     style: ButtonStyle(
+                      padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                        EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      ),
                       backgroundColor: WidgetStatePropertyAll<Color>(activeBg),
                       foregroundColor: WidgetStatePropertyAll<Color>(activeFg),
                       iconColor: WidgetStatePropertyAll<Color>(activeFg),
@@ -1478,10 +1426,67 @@ class _DiemleafCalendarEventEditorSheetState
                       isSavedActive
                           ? Icons.check_circle
                           : Icons.radio_button_unchecked,
-                      size: 18,
+                      size: 16,
                     ),
                     label: const Text('Set Active'),
                   ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: OutlinedButton(
+                  key: Key('clear_preset_text_button_$entryIndex'),
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped: _isSheetButtonTapped(
+                      'clear_preset_text_button_$entryIndex',
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  onPressed: ctrl.isBusy
+                      ? null
+                      : () {
+                          _markSheetButtonTapped(
+                            'clear_preset_text_button_$entryIndex',
+                          );
+                          ctrl.updateDraftMessageAt(entryIndex, '');
+                          if (_errorMessage != null) {
+                            setState(() => _errorMessage = null);
+                          }
+                        },
+                  child: const Text('Clear Text'),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: OutlinedButton(
+                  key: Key('save_preset_entry_button_$entryIndex'),
+                  style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                    isLight: isLight,
+                    isTapped: _isSheetButtonTapped(
+                      'save_preset_entry_button_$entryIndex',
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                  ),
+                  onPressed: ctrl.isBusy
+                      ? null
+                      : () async {
+                          _markSheetButtonTapped(
+                            'save_preset_entry_button_$entryIndex',
+                          );
+                          RousegridKeyboardDismiss.hide(context);
+                          final ok = await ctrl.savePresetEntryAt(entryIndex);
+                          if (ok && mounted && _errorMessage != null) {
+                            setState(() => _errorMessage = null);
+                          }
+                        },
+                  child: const Text('Save'),
                 ),
               ),
               ConstrainedBox(
@@ -1492,6 +1497,10 @@ class _DiemleafCalendarEventEditorSheetState
                     isLight: isLight,
                     isTapped: _isSheetButtonTapped(
                       'add_preset_message_button_$entryIndex',
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
                     ),
                   ),
                   onPressed: ctrl.isAtMaxPresetMessages
@@ -1526,6 +1535,10 @@ class _DiemleafCalendarEventEditorSheetState
                       isLight: isLight,
                       isTapped: _isSheetButtonTapped(
                         'delete_preset_message_button_$entryIndex',
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
                     ),
                     onPressed: () {

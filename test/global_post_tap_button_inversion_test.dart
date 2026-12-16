@@ -87,7 +87,7 @@ void main() {
             tester.widget<ButtonStyleButton>(quickArmFinder),
           );
 
-          // 2. Open Edit Alarm -> verify Edit Alarm button, ActionChip, Add, and Save Preset Message
+          // 2. Open Edit Alarm -> verify Edit Alarm button, search operator ActionChip, Clear Text, Save, and Save Preset Message
           final editAlarmFinder = find.byKey(
             const Key('pick_wake_up_time_button'),
           );
@@ -95,17 +95,25 @@ void main() {
           await tester.tap(editAlarmFinder);
           await tester.pumpAndSettle();
 
-          final mandarinChipFinder = find.byKey(
-            const Key('preset_chip_mandarin'),
+          final toggleOperatorsFinder = find.byKey(
+            const Key('toggle_preset_search_operators_button'),
           );
-          await tester.ensureVisible(mandarinChipFinder);
+          await tester.ensureVisible(toggleOperatorsFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(toggleOperatorsFinder);
           await tester.pumpAndSettle();
 
-          await tester.tap(mandarinChipFinder);
+          final operatorChipFinder = find.byKey(
+            const Key('preset_search_operator_chip_AND'),
+          );
+          await tester.ensureVisible(operatorChipFinder);
+          await tester.pumpAndSettle();
+
+          await tester.tap(operatorChipFinder);
           await tester.pumpAndSettle();
 
           final ActionChip tappedChipLight = tester.widget<ActionChip>(
-            mandarinChipFinder,
+            operatorChipFinder,
           );
           expect(
             tappedChipLight.color!.resolve(const <WidgetState>{}),
@@ -116,19 +124,40 @@ void main() {
             RousegridMonochromeTheme.pureWhite,
           );
 
+          // Clear search filter so active preset textbox & its buttons stay visible.
+          final clearSearchFinder = find.byKey(
+            const Key('clear_preset_search_button'),
+          );
+          await tester.ensureVisible(clearSearchFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(clearSearchFinder);
+          await tester.pumpAndSettle();
+
+          final entrySaveFinder = find.byKey(
+            const Key('save_preset_entry_button_0'),
+          );
+          await tester.ensureVisible(entrySaveFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(entrySaveFinder);
+          await tester.pumpAndSettle();
+          expectInvertedForLightMode(
+            tester.widget<ButtonStyleButton>(entrySaveFinder),
+          );
+
           final savePresetFinder = find.byKey(const Key('save_preset_button'));
           await tester.ensureVisible(savePresetFinder);
+          await tester.pumpAndSettle();
           await tester.tap(savePresetFinder);
           await tester.pumpAndSettle();
           expectInvertedForLightMode(
             tester.widget<ButtonStyleButton>(savePresetFinder),
           );
 
-          // Flip to Dark Mode while Edit Alarm is open -> chip and Save Preset Message invert to white bg + black text
+          // Flip to Dark Mode while Edit Alarm is open -> chip, Save, and Save Preset Message invert to white bg + black text
           await ctrl.setThemeModeName('dark');
           await tester.pumpAndSettle();
           final ActionChip tappedChipDark = tester.widget<ActionChip>(
-            mandarinChipFinder,
+            operatorChipFinder,
           );
           expect(
             tappedChipDark.color!.resolve(const <WidgetState>{}),
@@ -137,6 +166,9 @@ void main() {
           expect(
             (tappedChipDark.label as Text).style?.color,
             RousegridMonochromeTheme.pureBlack,
+          );
+          expectInvertedForDarkMode(
+            tester.widget<ButtonStyleButton>(entrySaveFinder),
           );
           expectInvertedForDarkMode(
             tester.widget<ButtonStyleButton>(savePresetFinder),

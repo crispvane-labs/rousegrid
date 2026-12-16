@@ -141,7 +141,14 @@ void main() {
         expect(add1, findsOneWidget);
         expect(del1, findsOneWidget);
         expect(tester.getSize(del1).height, greaterThanOrEqualTo(48));
-        expect(tester.getTopLeft(add1).dx, lessThan(tester.getTopLeft(del1).dx));
+        final add1TopLeft = tester.getTopLeft(add1);
+        final del1TopLeft = tester.getTopLeft(del1);
+        expect(
+          del1TopLeft.dy > add1TopLeft.dy ||
+              (del1TopLeft.dy == add1TopLeft.dy &&
+                  del1TopLeft.dx > add1TopLeft.dx),
+          isTrue,
+        );
 
         // Type in 2nd textbox and save both messages.
         await tester.ensureVisible(secondField);

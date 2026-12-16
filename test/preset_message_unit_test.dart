@@ -506,7 +506,7 @@ void main() {
         PresetMessageModel.bundledEnglishAsset,
       );
 
-      controller.applyExamplePreset(
+      controller.updateDraftMessage(
         PresetMessageModel.defaultMandarinCoffeeMessage,
       );
       final zhOutcome = await controller.previewVoiceOnSpeaker();

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rousegrid/main.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
+import 'package:rousegrid/src/voice/preset_message_model.dart';
 
 import 'preset_message_unit_test.dart';
 
@@ -57,11 +58,20 @@ void main() {
       expect(find.text('Preview Voice'), findsOneWidget);
       expect(find.text('Preview Female Voice'), findsNothing);
 
-      // 2. Switch to Mandarin chip -> updates controller voice profile to Mandarin Chinese (zh-CN)
-      // without displaying the removed Auto-Personalized Voice informational card.
-      final mandarinChip = find.byKey(const Key('preset_chip_mandarin'));
-      await tester.ensureVisible(mandarinChip);
-      await tester.tap(mandarinChip);
+      // 2. Verify removed example buttons ('English Coffee Reminder' and '中文早起提醒 (Mandarin)')
+      // are absent, and typing Mandarin updates controller voice profile to Mandarin Chinese (zh-CN).
+      expect(find.byKey(const Key('preset_chip_english')), findsNothing);
+      expect(find.byKey(const Key('preset_chip_mandarin')), findsNothing);
+      expect(find.text('English Coffee Reminder'), findsNothing);
+      expect(find.text('中文早起提醒 (Mandarin)'), findsNothing);
+
+      final textField = find.byKey(const Key('preset_message_textfield'));
+      await tester.ensureVisible(textField);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        textField,
+        PresetMessageModel.defaultMandarinCoffeeMessage,
+      );
       await tester.pumpAndSettle();
       expect(controller.detectedLanguage.bcp47Tag, 'zh-CN');
       expect(find.textContaining('Auto-Personalized Voice:'), findsNothing);
@@ -106,14 +116,17 @@ void main() {
       bridge.onPlayHook = null;
       bridge.onStopHook = null;
 
-      // 4. Clear text & try saving empty input -> validation error shown.
-      final clearChip = find.byKey(const Key('preset_chip_clear'));
-      await tester.ensureVisible(clearChip);
-      await tester.tap(clearChip);
+      // 4. Clear text via Clear Text button next to Set Active & try saving empty input via Save button next to Clear Text -> validation error shown.
+      final clearBtn = find.byKey(const Key('clear_preset_text_button_0'));
+      final entrySaveBtn = find.byKey(const Key('save_preset_entry_button_0'));
+      await tester.ensureVisible(clearBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(clearBtn);
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(saveFinder);
-      await tester.tap(saveFinder);
+      await tester.ensureVisible(entrySaveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(entrySaveBtn);
       await tester.pumpAndSettle();
       expect(
         find.textContaining(
@@ -122,17 +135,18 @@ void main() {
         findsOneWidget,
       );
 
-      // 5. Type custom Mandarin reminder & save locally.
-      final textField = find.byKey(const Key('preset_message_textfield'));
+      // 5. Type custom Mandarin reminder & save locally via the Save button next to Clear Text.
       await tester.ensureVisible(textField);
+      await tester.pumpAndSettle();
       await tester.enterText(
         textField,
         '刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。',
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(saveFinder);
-      await tester.tap(saveFinder);
+      await tester.ensureVisible(entrySaveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(entrySaveBtn);
       await tester.pumpAndSettle();
       expect(
         find.text('刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。'),

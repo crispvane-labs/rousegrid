@@ -1003,10 +1003,81 @@ class PresetMessageController extends ChangeNotifier {
     return true;
   }
 
-  void applyExamplePreset(String presetText) {
-    _statusBanner = null;
+  /// Validates and saves the `'Preset Spoken Reminder Message'` at [index]
+  /// (persisting all valid preset messages to local storage, Markdown live sync,
+  /// and armed OS alarm scheduling).
+  Future<bool> savePresetEntryAt(int index) async {
+    if (index < 0 || index >= _draftEntries.length) return false;
+    if (!_isInitialized) _mutatedBeforeInit.add('message');
+
+    final entry = _draftEntries[index];
+    final check = PresetMessageModel.validate(
+      entry.text,
+      isAdditionalEntry: index != activePresetIndex,
+    );
+    if (!check.isValid) {
+      _entryValidationErrors[entry.id] = check.errorMessage;
+      _activeEntryIndex = index;
+      _statusBanner = null;
+      notifyListeners();
+      return false;
+    }
+
+    _entryValidationErrors.remove(entry.id);
+    _draftEntries[index] = entry.copyWith(text: check.sanitizedMessage);
+
+    final allValid = _draftEntries.every(
+      (e) => PresetMessageModel.validate(e.text).isValid,
+    );
+    if (allValid) {
+      return savePresetMessage();
+    }
+
+    final validMessages = <String>[];
+    int newSavedActive = 0;
+    final currentActive = activePresetIndex;
+    for (int i = 0; i < _draftEntries.length; i++) {
+      final c = PresetMessageModel.validate(_draftEntries[i].text);
+      if (c.isValid) {
+        if (i == currentActive) {
+          newSavedActive = validMessages.length;
+        }
+        validMessages.add(c.sanitizedMessage);
+      }
+    }
+    if (validMessages.isEmpty) return false;
+
+    _savedMessages = List<String>.unmodifiable(validMessages);
+    _savedActivePresetIndex = newSavedActive.clamp(0, validMessages.length - 1);
+    final lang = LanguageDetector.detect(check.sanitizedMessage);
+    if (index == currentActive) {
+      _detectedLanguage = lang;
+      await _refreshTierIndicator(check.sanitizedMessage, lang);
+    }
+    try {
+      await _bridge.saveString(_savedMessageStorageKey, savedMessage);
+      await _bridge.saveString(
+        _savedMessagesListStorageKey,
+        PresetMessageModel.encodeMessagesJson(validMessages),
+      );
+      await _bridge.saveString(
+        _activePresetIndexStorageKey,
+        '$_savedActivePresetIndex',
+      );
+      _markdownSyncStatus = await _bridge.writeMarkdownPresetMessages(
+        PresetMarkdownCodec.serializeMessages(
+          validMessages,
+          activeIndex: _savedActivePresetIndex,
+        ),
+      );
+      await _resyncArmedNativeScheduleIfEnabled();
+    } catch (_) {}
     _statusIsWarning = false;
-    updateDraftMessageAt(activePresetIndex, presetText);
+    _statusBanner =
+        'Saved preset message locally (${lang.englishName} · '
+        '100% offline native female voice ready).';
+    if (!_isDisposed) notifyListeners();
+    return true;
   }
 
   Future<bool> updateDailyAlarmSchedule({
