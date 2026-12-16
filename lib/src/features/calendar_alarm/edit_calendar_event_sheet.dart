@@ -56,7 +56,6 @@ Future<CalendarEventAlarmEditResult?> showDiemleafEditCalendarEventSheet({
   required DailyAlarmSchedule initialSchedule,
   required DiemleafAlarmAlertChoice initialAlertChoice,
   required DeviceTimeZoneInfo deviceTimeZoneInfo,
-  required List<String> allKnownTags,
 }) {
   return showModalBottomSheet<CalendarEventAlarmEditResult>(
     context: context,
@@ -78,7 +77,6 @@ Future<CalendarEventAlarmEditResult?> showDiemleafEditCalendarEventSheet({
           initialSchedule: initialSchedule,
           initialAlertChoice: initialAlertChoice,
           deviceTimeZoneInfo: deviceTimeZoneInfo,
-          allKnownTags: allKnownTags,
         ),
       );
     },
@@ -91,14 +89,12 @@ class _DiemleafCalendarEventEditorSheet extends StatefulWidget {
     required this.initialSchedule,
     required this.initialAlertChoice,
     required this.deviceTimeZoneInfo,
-    required this.allKnownTags,
   });
 
   final PresetMessageController presetController;
   final DailyAlarmSchedule initialSchedule;
   final DiemleafAlarmAlertChoice initialAlertChoice;
   final DeviceTimeZoneInfo deviceTimeZoneInfo;
-  final List<String> allKnownTags;
 
   @override
   State<_DiemleafCalendarEventEditorSheet> createState() =>
@@ -113,8 +109,6 @@ class _DiemleafCalendarEventEditorSheetState
   String? _selectedZoneId;
 
   late DiemleafAlarmAlertChoice _alertChoice;
-  late List<String> _tags;
-  late final TextEditingController _newTagController;
   String? _errorMessage;
 
   final Map<String, TextEditingController> _entryControllers =
@@ -170,8 +164,6 @@ class _DiemleafCalendarEventEditorSheetState
     _selectedZoneId = s.zoneId;
 
     _alertChoice = widget.initialAlertChoice;
-    _tags = List<String>.from(s.tags);
-    _newTagController = TextEditingController();
 
     _presetSearchController = TextEditingController(
       text: widget.presetController.presetSearchQuery,
@@ -250,7 +242,6 @@ class _DiemleafCalendarEventEditorSheetState
     }
     _entryFocusNodes.clear();
     _titleController.dispose();
-    _newTagController.dispose();
     super.dispose();
   }
 
@@ -423,30 +414,6 @@ class _DiemleafCalendarEventEditorSheetState
     }
   }
 
-  void _addTagFromInput() {
-    final cleaned = _newTagController.text
-        .trim()
-        .replaceFirst(RegExp(r'^#+'), '')
-        .replaceAll(RegExp(r'\s+'), '_');
-    if (cleaned.isEmpty) return;
-    setState(() {
-      if (!_tags.contains(cleaned)) {
-        _tags.add(cleaned);
-      }
-      _newTagController.clear();
-    });
-  }
-
-  void _toggleTag(String tag) {
-    setState(() {
-      if (_tags.contains(tag)) {
-        _tags.remove(tag);
-      } else {
-        _tags.add(tag);
-      }
-    });
-  }
-
   Future<void> _handleSave() async {
     final cleanTitle = _titleController.text.trim().isEmpty
         ? DailyAlarmSchedule.defaultTitle
@@ -473,7 +440,6 @@ class _DiemleafCalendarEventEditorSheetState
       title: cleanTitle,
       startDateIso: DailyAlarmSchedule.formatIsoDate(_startDate),
       zoneId: _selectedZoneId,
-      tags: List<String>.unmodifiable(_tags),
     );
 
     RousegridKeyboardDismiss.hide(context);
@@ -493,11 +459,6 @@ class _DiemleafCalendarEventEditorSheetState
     final colorScheme = theme.colorScheme;
     final ctrl = widget.presetController;
     _syncEntryControllers();
-    final combinedTagPool = <String>{
-      ..._tags,
-      ...widget.allKnownTags,
-      ...ctrl.allKnownAlarmAndPresetTags,
-    }.toList();
 
     return GestureDetector(
       key: const Key('edit_alarm_keyboard_dismiss_detector'),
@@ -722,84 +683,12 @@ class _DiemleafCalendarEventEditorSheetState
             const Divider(),
             const SizedBox(height: 12),
 
-            // 8. Integrated Preset Spoken Reminder Message Section
+            // 5. Integrated Preset Spoken Reminder Message Section
             _buildIntegratedPresetRemindersSection(
               theme: theme,
               colorScheme: colorScheme,
               ctrl: ctrl,
             ),
-
-            const SizedBox(height: 14),
-            const Divider(),
-            const SizedBox(height: 12),
-
-            // 9. Tags System
-            Text(
-              'Tags',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('calendar_event_new_tag_textfield'),
-                    controller: _newTagController,
-                    onTapOutside:
-                        RousegridKeyboardDismiss.onTextFieldTapOutside,
-                    onSubmitted: (_) => _addTagFromInput(),
-                    decoration: const InputDecoration(
-                      labelText: 'Add tag (e.g. morning, water)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: OutlinedButton(
-                    key: const Key('calendar_event_add_tag_button'),
-                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                      isLight: isLight,
-                      isTapped: _isSheetButtonTapped(
-                        'calendar_event_add_tag_button',
-                      ),
-                    ),
-                    onPressed: () {
-                      _markSheetButtonTapped('calendar_event_add_tag_button');
-                      _addTagFromInput();
-                    },
-                    child: const Text('Add'),
-                  ),
-                ),
-              ],
-            ),
-            if (combinedTagPool.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final tag in combinedTagPool)
-                    Builder(
-                      builder: (context) {
-                        final isSelected = _tags.contains(tag);
-                        return _MonochromeSelectableButton(
-                          buttonKey: Key('calendar_event_tag_chip_$tag'),
-                          label: isSelected ? '✓ #$tag' : '#$tag',
-                          selected: isSelected,
-                          isLight: isLight,
-                          showLeadingCheck: false,
-                          compact: true,
-                          onTap: () => _toggleTag(tag),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ],
 
             if (_errorMessage != null) ...[
               const SizedBox(height: 12),
@@ -1733,8 +1622,6 @@ class _MonochromeSelectableButton extends StatelessWidget {
     required this.isLight,
     required this.onTap,
     this.alignStart = false,
-    this.showLeadingCheck = true,
-    this.compact = false,
   });
 
   final Key buttonKey;
@@ -1743,8 +1630,6 @@ class _MonochromeSelectableButton extends StatelessWidget {
   final bool isLight;
   final VoidCallback onTap;
   final bool alignStart;
-  final bool showLeadingCheck;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1761,17 +1646,17 @@ class _MonochromeSelectableButton extends StatelessWidget {
       isLight: isLight,
       states: states,
     );
-    final displayText = (selected && showLeadingCheck) ? '✓ $label' : label;
+    final displayText = selected ? '✓ $label' : label;
 
     return InkWell(
       key: buttonKey,
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Container(
-        constraints: BoxConstraints(minHeight: compact ? 40 : 48),
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 16,
-          vertical: compact ? 8 : 12,
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
         ),
         alignment: alignStart
             ? AlignmentDirectional.centerStart

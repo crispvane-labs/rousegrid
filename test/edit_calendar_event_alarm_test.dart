@@ -41,14 +41,13 @@ void main() {
       );
     });
 
-    test('evaluates start date scheduling and JSON persistence without Repeat fields', () {
+    test('evaluates start date scheduling and JSON persistence without Repeat or Tags fields', () {
       const futureSchedule = DailyAlarmSchedule(
         hour: 6,
         minute: 30,
         isEnabled: true,
         title: 'Hydrate Before Coffee',
         startDateIso: '2026-12-20',
-        tags: <String>['morning', 'water'],
       );
 
       // Before startDateIso (Dec 14 -> targets future start date Dec 20 06:30).
@@ -70,7 +69,7 @@ void main() {
     });
 
     testWidgets(
-      'opens Diemleaf Edit Alarm sheet without Pinned, Duration, End date/time, or Repeat controls, auto-highlights Set Time number pad, saves alert & tags, and supports two-step Confirm Deletion',
+      'opens Diemleaf Edit Alarm sheet without Pinned, Duration, End date/time, Repeat, or Tags controls, auto-highlights Set Time number pad, saves alert, and supports two-step Confirm Deletion',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1344, 2992);
         tester.view.devicePixelRatio = 2.625;
@@ -204,16 +203,16 @@ void main() {
         await tester.tap(vibrateAlertBtn);
         await tester.pumpAndSettle();
 
-        // 6. Add tag "#hydration" and Save.
-        final tagInput = find.byKey(
-          const Key('calendar_event_new_tag_textfield'),
+        // 6. Verify Tags section, textbox, and Add tag button are completely deleted, then Save.
+        expect(find.text('Tags'), findsNothing);
+        expect(
+          find.byKey(const Key('calendar_event_new_tag_textfield')),
+          findsNothing,
         );
-        await tester.ensureVisible(tagInput);
-        await tester.enterText(tagInput, 'hydration');
-        await tester.tap(
+        expect(
           find.byKey(const Key('calendar_event_add_tag_button')),
+          findsNothing,
         );
-        await tester.pumpAndSettle();
 
         final saveBtn = find.byKey(const Key('calendar_event_save_button'));
         await tester.ensureVisible(saveBtn);
@@ -233,9 +232,12 @@ void main() {
           find.byKey(const Key('scheduled_event_pinned_badge')),
           findsNothing,
         );
+        expect(
+          find.byKey(const Key('scheduled_event_tags_text')),
+          findsNothing,
+        );
         expect(find.byIcon(Icons.star), findsNothing);
         expect(find.text('Drink Water First Alarm'), findsOneWidget);
-        expect(find.text('#hydration'), findsOneWidget);
 
         // 7. Re-open Edit Calendar Event and verify two-step Delete -> Confirm Deletion resets cleanly.
         await tester.ensureVisible(editBtn);

@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
-
 import 'alarm_output_mode.dart';
 
 /// Diemleaf 4-button `DiemleafAlertSelector` choices mapped deterministically
@@ -59,7 +57,6 @@ class DailyAlarmSchedule {
     this.title = defaultTitle,
     this.startDateIso,
     this.zoneId,
-    this.tags = const <String>[],
   });
 
   static const int defaultHour = 7;
@@ -72,7 +69,6 @@ class DailyAlarmSchedule {
   final String title;
   final String? startDateIso;
   final String? zoneId;
-  final List<String> tags;
 
   static bool isValidTime(int hour, int minute) =>
       hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
@@ -138,7 +134,6 @@ class DailyAlarmSchedule {
     bool clearStartDate = false,
     String? zoneId,
     bool clearZoneId = false,
-    List<String>? tags,
   }) {
     return DailyAlarmSchedule(
       hour: hour ?? this.hour,
@@ -147,7 +142,6 @@ class DailyAlarmSchedule {
       title: title ?? this.title,
       startDateIso: clearStartDate ? null : (startDateIso ?? this.startDateIso),
       zoneId: clearZoneId ? null : (zoneId ?? this.zoneId),
-      tags: tags ?? this.tags,
     );
   }
 
@@ -267,7 +261,6 @@ class DailyAlarmSchedule {
     'title': title,
     if (startDateIso != null) 'startDateIso': startDateIso,
     if (zoneId != null) 'zoneId': zoneId,
-    'tags': tags,
   });
 
   static DailyAlarmSchedule fromStorageJson(String? raw) {
@@ -287,27 +280,12 @@ class DailyAlarmSchedule {
           title: (map['title'] as String?) ?? defaultTitle,
           startDateIso: map['startDateIso'] as String?,
           zoneId: map['zoneId'] as String?,
-          tags: _readStringList(map['tags']),
         );
       }
     } catch (_) {
       // Fall back to safe 07:00 disabled default on corrupted storage JSON.
     }
     return const DailyAlarmSchedule();
-  }
-
-  static List<String> _readStringList(Object? raw) {
-    if (raw is! List) return const <String>[];
-    final out = <String>[];
-    for (final item in raw) {
-      if (item is String) {
-        final clean = item.trim().replaceFirst(RegExp(r'^#+'), '');
-        if (clean.isNotEmpty && !out.contains(clean)) {
-          out.add(clean);
-        }
-      }
-    }
-    return List<String>.unmodifiable(out);
   }
 
   @override
@@ -319,17 +297,15 @@ class DailyAlarmSchedule {
           other.isEnabled == isEnabled &&
           other.title == title &&
           other.startDateIso == startDateIso &&
-          other.zoneId == zoneId &&
-          listEquals(other.tags, tags);
+          other.zoneId == zoneId;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
+  int get hashCode => Object.hash(
     hour,
     minute,
     isEnabled,
     title,
     startDateIso,
     zoneId,
-    Object.hashAll(tags),
-  ]);
+  );
 }

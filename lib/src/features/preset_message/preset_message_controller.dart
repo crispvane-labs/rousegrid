@@ -1188,19 +1188,6 @@ class PresetMessageController extends ChangeNotifier {
     return true;
   }
 
-  /// Collects all known `#tags` across the scheduled alarm event and preset
-  /// reminder textboxes so Diemleaf's `'Edit Calendar Event'` tag chips stay unified.
-  List<String> get allKnownAlarmAndPresetTags {
-    final set = <String>{..._dailySchedule.tags};
-    for (final entry in _draftEntries) {
-      set.addAll(SearchableRecord.extractInlineHashtags(entry.text));
-    }
-    for (final msg in _savedMessages) {
-      set.addAll(SearchableRecord.extractInlineHashtags(msg));
-    }
-    return set.toList()..sort();
-  }
-
   /// Saves a full Diemleaf `'Edit Alarm'` configuration, updating
   /// [dailySchedule], [alarmOutputMode], and native OS scheduling atomically.
   Future<void> applyCalendarEventAlarmConfig({

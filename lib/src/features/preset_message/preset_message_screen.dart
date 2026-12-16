@@ -207,7 +207,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       initialSchedule: ctrl.dailySchedule,
       initialAlertChoice: initialChoice,
       deviceTimeZoneInfo: ctrl.deviceTimeZoneInfo,
-      allKnownTags: ctrl.allKnownAlarmAndPresetTags,
     );
     if (mounted) {
       RousegridKeyboardDismiss.hide(context);
@@ -1101,19 +1100,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   : FontWeight.w400,
                             ),
                           ),
-                          if (ctrl.dailySchedule.tags.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              ctrl.dailySchedule.tags
-                                  .map((t) => '#$t')
-                                  .join('  '),
-                              key: const Key('scheduled_event_tags_text'),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colorScheme.onSurface,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 4),
                           Text(
                             'Region, Time Zone & Daylight Saving Sync: '
