@@ -11,6 +11,7 @@ import '../../interop/preset_markdown_codec.dart';
 import '../../voice/language_detector.dart';
 import '../calendar_alarm/edit_calendar_event_sheet.dart';
 import '../settings/rousegrid_settings_screen.dart';
+import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import 'preset_message_controller.dart';
 
@@ -88,6 +89,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   void _onAlarmStateChanged() {
     final nowRinging = _alarmController.isRinging;
     if (!_wasAlarmRinging && nowRinging) {
+      RousegridKeyboardDismiss.hide();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _alarmController.isRinging) {
           _stopAlarmFocusNode.requestFocus();
@@ -130,6 +132,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     BuildContext? dialogHostContext,
   }) async {
     final hostContext = dialogHostContext ?? context;
+    RousegridKeyboardDismiss.hide(hostContext);
     final confirmed = await showDialog<bool>(
       context: hostContext,
       builder: (dialogContext) {
@@ -165,9 +168,13 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     if (confirmed == true && mounted) {
       await widget.controller.clearCachedAudioAndResetLocalData();
     }
+    if (mounted) {
+      RousegridKeyboardDismiss.hide(context);
+    }
   }
 
   Future<void> _openEditCalendarEventAlarmSheet() async {
+    RousegridKeyboardDismiss.hide(context);
     final ctrl = widget.controller;
     final initialChoice = DiemleafAlarmAlertChoice.fromAlarmState(
       isEnabled: ctrl.dailySchedule.isEnabled,
@@ -181,6 +188,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       deviceTimeZoneInfo: ctrl.deviceTimeZoneInfo,
       allKnownTags: ctrl.allKnownAlarmAndPresetTags,
     );
+    if (mounted) {
+      RousegridKeyboardDismiss.hide(context);
+    }
     if (result == null || !mounted) return;
     if (result.deleted) {
       await ctrl.deleteCalendarEventAlarmConfig();
@@ -332,6 +342,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   }
 
   Future<void> _showRegionTimeZoneDstSyncDialog() async {
+    RousegridKeyboardDismiss.hide(context);
     await showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -636,6 +647,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                 onPressed: ctrl.isBusy
                     ? null
                     : () async {
+                        RousegridKeyboardDismiss.hide(context);
                         // Save valid draft edits first if user typed without hitting Save;
                         // if draft is invalid, surface validation right on the alarm banner.
                         if (ctrl.hasUnsavedChanges) {
@@ -710,8 +722,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                 child: InkWell(
                   key: const Key('menu_bar_settings_button'),
                   borderRadius: BorderRadius.circular(10),
-                  onTap: () {
-                    openRousegridSettingsScreen(
+                  onTap: () async {
+                    RousegridKeyboardDismiss.hide(context);
+                    await openRousegridSettingsScreen(
                       context: context,
                       controller: ctrl,
                       isAlarmRingingGetter: () => _alarmController.isRinging,
@@ -720,6 +733,9 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                             dialogHostContext: settingsContext,
                           ),
                     );
+                    if (mounted) {
+                      RousegridKeyboardDismiss.hide();
+                    }
                   },
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
@@ -746,13 +762,22 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
           const SizedBox(width: 4),
         ],
       ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      body: GestureDetector(
+        key: const Key('homescreen_keyboard_dismiss_detector'),
+        behavior: HitTestBehavior.translucent,
+        onTap: () => RousegridKeyboardDismiss.hide(context),
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1286,6 +1311,11 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                   ExpansionTile(
                     key: const Key('studio_neural_expansion_tile'),
                     tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                    onExpansionChanged: (expanded) {
+                      if (!expanded) {
+                        RousegridKeyboardDismiss.hide(context);
+                      }
+                    },
                     title: Text(
                       'Optional: Custom Text Studio Neural Voice (Kore) Pre-Cache',
                       style: theme.textTheme.titleSmall,
@@ -1316,7 +1346,12 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               value: ctrl.cloudNeuralOptIn,
                               onChanged: alarm.isRinging
                                   ? null
-                                  : ctrl.setCloudNeuralOptIn,
+                                  : (enabled) {
+                                      if (!enabled) {
+                                        RousegridKeyboardDismiss.hide(context);
+                                      }
+                                      ctrl.setCloudNeuralOptIn(enabled);
+                                    },
                             ),
                             if (ctrl.cloudNeuralOptIn) ...[
                               const SizedBox(height: 8),
@@ -1327,6 +1362,11 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 obscureText: true,
                                 enableSuggestions: false,
                                 autocorrect: false,
+                                textInputAction: TextInputAction.done,
+                                onTapOutside:
+                                    RousegridKeyboardDismiss.onTextFieldTapOutside,
+                                onEditingComplete: () =>
+                                    RousegridKeyboardDismiss.hide(context),
                                 onChanged: ctrl.updateUserApiKeyDebounced,
                                 decoration: const InputDecoration(
                                   labelText:
@@ -1366,6 +1406,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
             ),
           ),
         ),
+      ),
       ),
     );
   }

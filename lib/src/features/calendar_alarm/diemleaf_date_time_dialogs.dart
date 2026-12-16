@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../nlp/diemleaf_time_nlp.dart';
+import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 
 /// Shows Diemleaf's interactive Date Picker dialog with clickable Month & Year
@@ -73,6 +74,8 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
                     key: const Key('diemleaf_month_jump_textfield'),
                     controller: textCtrl,
                     autofocus: true,
+                    onTapOutside:
+                        RousegridKeyboardDismiss.onTextFieldTapOutside,
                     onChanged: (_) {
                       if (errorMsg != null) {
                         setJumpState(() => errorMsg = null);
@@ -150,6 +153,8 @@ class _DiemleafDatePickerDialogState extends State<_DiemleafDatePickerDialog> {
                     key: const Key('diemleaf_year_jump_textfield'),
                     controller: textCtrl,
                     autofocus: true,
+                    onTapOutside:
+                        RousegridKeyboardDismiss.onTextFieldTapOutside,
                     onChanged: (_) {
                       if (errorMsg != null) {
                         setJumpState(() => errorMsg = null);
@@ -521,6 +526,7 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
           }
         });
       } else {
+        RousegridKeyboardDismiss.hide(context);
         final parsed = _resolveNumberPadTime(is24Hour);
         if (parsed != null) {
           _dialHour24 = parsed.hour;
@@ -566,6 +572,7 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
     }
     final parsed = _resolveNumberPadTime(is24Hour);
     if (parsed != null) {
+      RousegridKeyboardDismiss.hide(context);
       Navigator.of(context).pop(parsed);
     } else {
       setState(() {
@@ -598,6 +605,7 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -752,6 +760,8 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(2),
                         ],
+                        onTapOutside:
+                            RousegridKeyboardDismiss.onTextFieldTapOutside,
                         onTap: () => _selectAllInController(_hourController),
                         onChanged: (_) {
                           if (_validationError != null) {
@@ -788,6 +798,8 @@ class _DiemleafSetTimeDialogState extends State<_DiemleafSetTimeDialog> {
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(2),
                         ],
+                        onTapOutside:
+                            RousegridKeyboardDismiss.onTextFieldTapOutside,
                         onTap: () => _selectAllInController(_minuteController),
                         onChanged: (_) {
                           if (_validationError != null) {

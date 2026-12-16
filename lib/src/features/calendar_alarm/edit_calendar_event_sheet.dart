@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../alarm/device_timezone_info.dart';
 import '../../nlp/diemleaf_time_nlp.dart';
+import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
@@ -404,6 +405,7 @@ class _DiemleafCalendarEventEditorSheetState
   }
 
   Future<void> _openZonePickerDialog() async {
+    RousegridKeyboardDismiss.hide(context);
     final searchCtrl = TextEditingController();
     final devZone = widget.deviceTimeZoneInfo.zoneId;
     final zonePool = <String>{
@@ -448,6 +450,8 @@ class _DiemleafCalendarEventEditorSheetState
                     TextField(
                       key: const Key('diemleaf_zone_search_textfield'),
                       controller: searchCtrl,
+                      onTapOutside:
+                          RousegridKeyboardDismiss.onTextFieldTapOutside,
                       onChanged: (_) => setDialogState(() {}),
                       decoration: const InputDecoration(
                         labelText: 'Search city or region',
@@ -458,6 +462,8 @@ class _DiemleafCalendarEventEditorSheetState
                     SizedBox(
                       height: 220,
                       child: ListView.builder(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         itemCount: filtered.length,
                         itemBuilder: (itemCtx, idx) {
                           final z = filtered[idx];
@@ -522,6 +528,9 @@ class _DiemleafCalendarEventEditorSheetState
       },
     );
     searchCtrl.dispose();
+    if (mounted) {
+      RousegridKeyboardDismiss.hide(context);
+    }
   }
 
   void _addTagFromInput() {
@@ -650,6 +659,7 @@ class _DiemleafCalendarEventEditorSheetState
       tags: List<String>.unmodifiable(_tags),
     );
 
+    RousegridKeyboardDismiss.hide(context);
     Navigator.of(context).pop(
       CalendarEventAlarmEditResult(
         deleted: false,
@@ -682,14 +692,19 @@ class _DiemleafCalendarEventEditorSheetState
       _endOccurrencesController.text,
     );
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        key: const Key('edit_calendar_event_scroll_view'),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        child: Column(
+    return GestureDetector(
+      key: const Key('edit_alarm_keyboard_dismiss_detector'),
+      behavior: HitTestBehavior.translucent,
+      onTap: () => RousegridKeyboardDismiss.hide(context),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          key: const Key('edit_calendar_event_scroll_view'),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Header: "Edit Alarm" + Close button
@@ -714,7 +729,10 @@ class _DiemleafCalendarEventEditorSheetState
                   child: IconButton(
                     key: const Key('close_edit_calendar_event_button'),
                     tooltip: 'Close editor',
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () {
+                      RousegridKeyboardDismiss.hide(context);
+                      Navigator.of(context).pop();
+                    },
                     icon: const Icon(Icons.close),
                   ),
                 ),
@@ -729,7 +747,10 @@ class _DiemleafCalendarEventEditorSheetState
                 constraints: const BoxConstraints(minHeight: 48),
                 child: OutlinedButton(
                   key: const Key('calendar_event_pinned_button'),
-                  onPressed: () => setState(() => _isPinned = !_isPinned),
+                  onPressed: () {
+                    RousegridKeyboardDismiss.hide(context);
+                    setState(() => _isPinned = !_isPinned);
+                  },
                   child: _isPinned
                       ? Semantics(
                           label: 'Pinned (yellow star)',
@@ -750,6 +771,7 @@ class _DiemleafCalendarEventEditorSheetState
             TextField(
               key: const Key('calendar_event_title_textfield'),
               controller: _titleController,
+              onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
               onChanged: (_) {
                 if (_errorMessage != null) {
                   setState(() => _errorMessage = null);
@@ -778,10 +800,14 @@ class _DiemleafCalendarEventEditorSheetState
                     child: OutlinedButton.icon(
                       key: const Key('calendar_event_start_date_button'),
                       onPressed: () async {
+                        RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafDatePickerDialog(
                           context: context,
                           initialDate: _startDate,
                         );
+                        if (mounted) {
+                          RousegridKeyboardDismiss.hide();
+                        }
                         if (picked != null && mounted) {
                           setState(() {
                             _startDate = picked;
@@ -804,10 +830,14 @@ class _DiemleafCalendarEventEditorSheetState
                     child: OutlinedButton.icon(
                       key: const Key('calendar_event_start_time_button'),
                       onPressed: () async {
+                        RousegridKeyboardDismiss.hide(context);
                         final picked = await showDiemleafSetTimeDialog(
                           context: context,
                           initialTime: _startTime,
                         );
+                        if (mounted) {
+                          RousegridKeyboardDismiss.hide();
+                        }
                         if (picked != null && mounted) {
                           setState(() {
                             _startTime = picked;
@@ -831,6 +861,7 @@ class _DiemleafCalendarEventEditorSheetState
             TextField(
               key: const Key('calendar_event_duration_textfield'),
               controller: _durationController,
+              onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
               onChanged: _onDurationChanged,
               decoration: InputDecoration(
                 labelText: 'Duration (plain English words)',
@@ -981,6 +1012,8 @@ class _DiemleafCalendarEventEditorSheetState
                                   'calendar_event_custom_interval_textfield',
                                 ),
                                 controller: _customIntervalController,
+                                onTapOutside:
+                                    RousegridKeyboardDismiss.onTextFieldTapOutside,
                                 onChanged: (_) => setState(() {}),
                                 decoration: const InputDecoration(
                                   hintText: '1 or two',
@@ -1352,6 +1385,8 @@ class _DiemleafCalendarEventEditorSheetState
                                 'calendar_event_occurrences_textfield',
                               ),
                               controller: _endOccurrencesController,
+                              onTapOutside:
+                                  RousegridKeyboardDismiss.onTextFieldTapOutside,
                               onTap: () => setState(
                                 () => _endMode =
                                     AlarmRepeatEndMode.afterOccurrences,
@@ -1450,6 +1485,8 @@ class _DiemleafCalendarEventEditorSheetState
                   child: TextField(
                     key: const Key('calendar_event_new_tag_textfield'),
                     controller: _newTagController,
+                    onTapOutside:
+                        RousegridKeyboardDismiss.onTextFieldTapOutside,
                     onSubmitted: (_) => _addTagFromInput(),
                     decoration: const InputDecoration(
                       labelText: 'Add tag (e.g. morning, water)',
@@ -1517,6 +1554,7 @@ class _DiemleafCalendarEventEditorSheetState
                     key: const Key('calendar_event_delete_button'),
                     onSelected: (val) {
                       if (val == 'confirm_delete') {
+                        RousegridKeyboardDismiss.hide(context);
                         Navigator.of(context).pop(
                           const CalendarEventAlarmEditResult(deleted: true),
                         );
@@ -1585,6 +1623,7 @@ class _DiemleafCalendarEventEditorSheetState
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -1703,6 +1742,7 @@ class _DiemleafCalendarEventEditorSheetState
         TextField(
           key: const Key('preset_messages_search_textfield'),
           controller: _presetSearchController,
+          onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
           onChanged: ctrl.setPresetSearchQuery,
           decoration: InputDecoration(
             labelText: 'Search Preset Messages (Boolean & Operators)',
@@ -1826,6 +1866,9 @@ class _DiemleafCalendarEventEditorSheetState
               : totalArchivedCount,
           expanded: isArchivedOpen,
           onTap: () {
+            if (isArchivedOpen) {
+              RousegridKeyboardDismiss.hide(context);
+            }
             setState(() {
               _archivedPresetsExpanded = !_archivedPresetsExpanded;
             });
@@ -1891,6 +1934,7 @@ class _DiemleafCalendarEventEditorSheetState
                 onPressed: ctrl.isBusy
                     ? null
                     : () async {
+                        RousegridKeyboardDismiss.hide(context);
                         final ok = await ctrl.savePresetMessage();
                         if (ok && mounted && _archivedPresetsExpanded) {
                           setState(() {
@@ -1909,6 +1953,7 @@ class _DiemleafCalendarEventEditorSheetState
                 onPressed: ctrl.isBusy
                     ? null
                     : () {
+                        RousegridKeyboardDismiss.hide(context);
                         ctrl.previewVoiceOnSpeaker();
                       },
                 icon: const Icon(Icons.volume_up),
@@ -2021,6 +2066,7 @@ class _DiemleafCalendarEventEditorSheetState
                 : TextDirection.ltr,
             minLines: 3,
             maxLines: 6,
+            onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
             onTap: () => ctrl.setActiveEntryIndex(entryIndex),
             onChanged: (val) {
               ctrl.updateDraftMessageAt(entryIndex, val);
@@ -2067,6 +2113,7 @@ class _DiemleafCalendarEventEditorSheetState
                     onPressed: ctrl.isBusy
                         ? null
                         : () async {
+                            RousegridKeyboardDismiss.hide(context);
                             final ok = await ctrl.setActivePresetAt(entryIndex);
                             if (ok &&
                                 mounted &&

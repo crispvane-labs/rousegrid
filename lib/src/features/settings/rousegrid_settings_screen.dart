@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../interop/preset_markdown_codec.dart';
 import '../../search/boolean_query_engine.dart';
+import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import '../preset_message/preset_message_controller.dart';
 import '../time_limit/max_time_limit_number_pad_dialog.dart';
@@ -98,6 +99,7 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
   }
 
   void _toggleSetEntry(Set<String> target, String key) {
+    RousegridKeyboardDismiss.hide(context);
     setState(() {
       if (target.contains(key)) {
         target.remove(key);
@@ -146,39 +148,51 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                   key: const Key('close_settings_screen_button'),
                   tooltip: 'Close Settings',
                   icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () {
+                    RousegridKeyboardDismiss.hide(context);
+                    Navigator.of(context).pop();
+                  },
                 ),
               ),
               const SizedBox(width: 6),
             ],
           ),
-          body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  children: [
-                    // 1. Fixed First Nested Button at Top: 'Search Settings' (Diemleaf standard)
-                    _NestedSettingsMenuButton(
-                      buttonKey: const Key('settings_search_toggle_button'),
-                      title: 'Search Settings',
-                      expanded: isSearchBoxActive,
-                      onTap: () {
-                        setState(() {
-                          if (_searchSettingsExpanded &&
-                              _settingsQuery.isNotEmpty) {
-                            _settingsQuery = '';
-                            _searchController.clear();
-                          }
-                          _searchSettingsExpanded = !_searchSettingsExpanded;
-                        });
-                      },
+          body: GestureDetector(
+            key: const Key('settings_keyboard_dismiss_detector'),
+            behavior: HitTestBehavior.translucent,
+            onTap: () => RousegridKeyboardDismiss.hide(context),
+            child: SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
                     ),
+                    children: [
+                      // 1. Fixed First Nested Button at Top: 'Search Settings' (Diemleaf standard)
+                      _NestedSettingsMenuButton(
+                        buttonKey: const Key('settings_search_toggle_button'),
+                        title: 'Search Settings',
+                        expanded: isSearchBoxActive,
+                        onTap: () {
+                          if (_searchSettingsExpanded) {
+                            RousegridKeyboardDismiss.hide(context);
+                          }
+                          setState(() {
+                            if (_searchSettingsExpanded &&
+                                _settingsQuery.isNotEmpty) {
+                              _settingsQuery = '';
+                              _searchController.clear();
+                            }
+                            _searchSettingsExpanded = !_searchSettingsExpanded;
+                          });
+                        },
+                      ),
                     if (isSearchBoxActive) ...[
                       const SizedBox(height: 8),
                       _SettingsSectionCard(
@@ -189,6 +203,8 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                             TextField(
                               key: const Key('settings_search_textfield'),
                               controller: _searchController,
+                              onTapOutside:
+                                  RousegridKeyboardDismiss.onTextFieldTapOutside,
                               onChanged: (value) {
                                 setState(() {
                                   _settingsQuery = value;
@@ -319,6 +335,7 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                 ),
               ),
             ),
+          ),
           ),
         );
       },

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../search/boolean_query_engine.dart';
+import '../../theme/keyboard_dismiss_helper.dart';
 import 'help_topics_repository.dart';
 
 Future<void> showRousegridHelpDialog({
@@ -140,7 +141,10 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                       key: const Key('close_help_dialog_button'),
                       tooltip: 'Close Help',
                       icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () {
+                        RousegridKeyboardDismiss.hide(context);
+                        Navigator.of(context).pop();
+                      },
                     ),
                   ),
                 ],
@@ -152,6 +156,7 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
                 key: const Key('help_search_textfield'),
                 controller: _searchController,
                 autofocus: widget.initialTopicId == null,
+                onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
                 onChanged: (val) {
                   setState(() {
                     _query = val;
@@ -193,6 +198,8 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
 
               Expanded(
                 child: CustomScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
                     if (_showOperators)
                       SliverToBoxAdapter(
