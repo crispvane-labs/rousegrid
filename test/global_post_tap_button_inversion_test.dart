@@ -50,41 +50,45 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          // 1. Homescreen button: Arm +1 Min (Quick Test)
-          final quickArmFinder = find.byKey(
-            const Key('quick_arm_next_minute_button'),
+          // 1. Homescreen button: Sync Now (Arm +1 Min Quick Test removed in Batch 6 Item 10/17)
+          expect(
+            find.byKey(const Key('quick_arm_next_minute_button')),
+            findsNothing,
           );
-          await tester.ensureVisible(quickArmFinder);
+          final syncNowFinder = find.byKey(
+            const Key('markdown_sync_now_button'),
+          );
+          await tester.ensureVisible(syncNowFinder);
           await tester.pumpAndSettle();
 
-          final idleQuickArm = tester.widget<ButtonStyleButton>(quickArmFinder);
+          final idleSyncNow = tester.widget<ButtonStyleButton>(syncNowFinder);
           expect(
-            idleQuickArm.style!.backgroundColor!.resolve(const <WidgetState>{}),
+            idleSyncNow.style!.backgroundColor!.resolve(const <WidgetState>{}),
             RousegridMonochromeTheme.pureWhite,
           );
           expect(
-            idleQuickArm.style!.foregroundColor!.resolve(const <WidgetState>{}),
+            idleSyncNow.style!.foregroundColor!.resolve(const <WidgetState>{}),
             RousegridMonochromeTheme.pureBlack,
           );
 
-          await tester.tap(quickArmFinder);
+          await tester.tap(syncNowFinder);
           await tester.pumpAndSettle();
           expectInvertedForLightMode(
-            tester.widget<ButtonStyleButton>(quickArmFinder),
+            tester.widget<ButtonStyleButton>(syncNowFinder),
           );
 
           // Switch to Dark Mode -> dynamically turns white background + black text
           await ctrl.setThemeModeName('dark');
           await tester.pumpAndSettle();
           expectInvertedForDarkMode(
-            tester.widget<ButtonStyleButton>(quickArmFinder),
+            tester.widget<ButtonStyleButton>(syncNowFinder),
           );
 
           // Switch back to Light Mode -> dynamically turns black background + white text
           await ctrl.setThemeModeName('light');
           await tester.pumpAndSettle();
           expectInvertedForLightMode(
-            tester.widget<ButtonStyleButton>(quickArmFinder),
+            tester.widget<ButtonStyleButton>(syncNowFinder),
           );
 
           // 2. Open Edit Alarm -> verify Edit Alarm button, search operator ActionChip, Clear Text, Save, and Save Preset Message

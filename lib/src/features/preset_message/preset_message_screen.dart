@@ -1073,38 +1073,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                   label: const Text('Edit Alarm'),
                                 ),
                               ),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 48,
-                                ),
-                                child: FilledButton.tonalIcon(
-                                  key: const Key('quick_arm_next_minute_button'),
-                                  style:
-                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
-                                        isLight: isLight,
-                                        isTapped: ctrl.isButtonTapped(
-                                          'quick_arm_next_minute_button',
-                                        ),
-                                      ),
-                                  onPressed: alarm.isRinging
-                                      ? null
-                                      : () {
-                                          ctrl.markButtonTapped(
-                                            'quick_arm_next_minute_button',
-                                          );
-                                          final nextMin = DateTime.now().add(
-                                            const Duration(minutes: 1),
-                                          );
-                                          ctrl.updateDailyAlarmSchedule(
-                                            hour: nextMin.hour,
-                                            minute: nextMin.minute,
-                                            isEnabled: true,
-                                          );
-                                        },
-                                  icon: const Icon(Icons.bolt),
-                                  label: const Text('Arm +1 Min (Quick Test)'),
-                                ),
-                              ),
                             ],
                           ),
                         ],

@@ -146,12 +146,28 @@ void main() {
       expect(find.text('07:00 AM'), findsOneWidget);
       expect(find.textContaining('07:00 ('), findsNothing);
 
-      final quickArmBtn = find.byKey(const Key('quick_arm_next_minute_button'));
-      await tester.ensureVisible(quickArmBtn);
-      expect(tester.getSize(quickArmBtn).height, greaterThanOrEqualTo(48));
+      // Batch 6 Item 10/17: Arm +1 Min (Quick Test) is removed from Daily Wake-Up Alarm.
+      expect(find.byKey(const Key('quick_arm_next_minute_button')), findsNothing);
+      expect(find.text('Arm +1 Min (Quick Test)'), findsNothing);
 
-      await tester.tap(quickArmBtn);
-      await tester.pump();
+      // Arm via Edit Alarm -> Notify with alarm -> Save to trigger denied-permission warning.
+      final armEditAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
+      await tester.ensureVisible(armEditAlarmBtn);
+      expect(tester.getSize(armEditAlarmBtn).height, greaterThanOrEqualTo(48));
+      await tester.tap(armEditAlarmBtn);
+      await tester.pumpAndSettle();
+
+      final notifyWithAlarm = find.byKey(
+        const Key('calendar_event_alert_notify_with_alarm'),
+      );
+      await tester.ensureVisible(notifyWithAlarm);
+      await tester.tap(notifyWithAlarm);
+      await tester.pumpAndSettle();
+
+      final armSaveBtn = find.byKey(const Key('calendar_event_save_button'));
+      await tester.ensureVisible(armSaveBtn);
+      await tester.tap(armSaveBtn);
+      await tester.pumpAndSettle();
 
       expect(controller.dailySchedule.isEnabled, isTrue);
       expect(
