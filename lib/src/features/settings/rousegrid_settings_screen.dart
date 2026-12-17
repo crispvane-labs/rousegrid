@@ -564,7 +564,12 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                         width: 1.0,
                       ),
                     ),
-                    child: _buildBodyText(theme, guidesToShow[i].body),
+                    child: _buildBodyText(
+                      theme,
+                      guidesToShow[i].id == 'shortcut_keys_guide'
+                          ? ctrl.shortcutBindings.formatAlphabeticalGuideText()
+                          : guidesToShow[i].body,
+                    ),
                   ),
                 ],
                 if (i < guidesToShow.length - 1) const SizedBox(height: 8),

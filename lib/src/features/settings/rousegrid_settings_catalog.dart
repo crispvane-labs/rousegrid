@@ -487,6 +487,25 @@ class RousegridSettingsCatalog {
           'additional spoken reminders, or tap Delete next to Add on the 2nd+ '
           'textbox to remove an extra reminder.',
     ),
+    RousegridHowToGuideEntry(
+      id: 'shortcut_keys_guide',
+      title: 'Shortcut Keys',
+      tags: [
+        'shortcut',
+        'shortcuts',
+        'hotkey',
+        'hotkeys',
+        'keyboard',
+        'keybinding',
+        'alphabetical',
+        'unassigned',
+      ],
+      body:
+          'Lists all shortcut keys for all parts of Rousegrid alphabetically. '
+          'Default on vanilla installation / first startup: no shortcut keys '
+          'are assigned (Unassigned). Assign or change shortcut keys for any '
+          'element in Settings -> Shortcut Keys.',
+    ),
   ];
 
   static const List<RousegridOperatorCategoryEntry> _operatorCategories = [

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rousegrid/main.dart';
+import 'package:rousegrid/src/features/help/help_topics_repository.dart';
 import 'package:rousegrid/src/features/preset_message/preset_message_controller.dart';
 import 'package:rousegrid/src/shortcuts/shortcut_keys_model.dart';
 
@@ -188,6 +189,97 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(ctrl.themeModeName, 'dark');
+
+          ctrl.dispose();
+        },
+      );
+
+      testWidgets(
+        'Help menu (HelpTopicsRepository & Settings -> How To) includes alphabetical Shortcut Keys guide reflecting vanilla Unassigned default and live custom bindings',
+        (WidgetTester tester) async {
+          // 1. HelpTopicsRepository includes 'Shortcut Keys' strictly alphabetically across desktop & mobile.
+          final desktopTopics = HelpTopicsRepository.entriesForPlatform(
+            TargetPlatform.macOS,
+          );
+          final desktopTitles = desktopTopics.map((t) => t.title).toList();
+          expect(desktopTitles, contains('Shortcut Keys'));
+          final sortedDesktop = List<String>.from(desktopTitles)
+            ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+          expect(desktopTitles, equals(sortedDesktop));
+
+          final shortcutTopicVanilla = desktopTopics.firstWhere(
+            (t) => t.id == 'shortcut_keys',
+          );
+          for (final action in RousegridShortcutAction.alphabetical) {
+            expect(
+              shortcutTopicVanilla.body,
+              contains('• ${action.label} — Unassigned'),
+            );
+          }
+
+          // 2. Settings -> How To -> Shortcut Keys renders live bindings alphabetically.
+          tester.view.physicalSize = const Size(1344, 2992);
+          tester.view.devicePixelRatio = 2.625;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final bridge = FakeVoicePlatformBridge();
+          final ctrl = PresetMessageController(bridge: bridge);
+          await ctrl.initialize();
+          await ctrl.setShortcutBinding(
+            RousegridShortcutAction.openSettings,
+            ShortcutKeyBinding(
+              keyId: LogicalKeyboardKey.keyS.keyId,
+              keyLabel: 'S',
+              control: true,
+              shift: true,
+            ),
+          );
+
+          await tester.pumpWidget(RousegridApp(controller: ctrl));
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
+          await tester.pumpAndSettle();
+
+          final howToBtn = find.byKey(
+            const Key('settings_section_button_how_to'),
+          );
+          await tester.ensureVisible(howToBtn);
+          await tester.tap(howToBtn);
+          await tester.pumpAndSettle();
+
+          final guideBtn = find.byKey(
+            const Key('howto_guide_button_shortcut_keys_guide'),
+          );
+          await tester.ensureVisible(guideBtn);
+          await tester.tap(guideBtn);
+          await tester.pumpAndSettle();
+
+          final guideBody = find.byKey(
+            const Key('howto_guide_body_shortcut_keys_guide'),
+          );
+          expect(guideBody, findsOneWidget);
+          expect(
+            find.descendant(
+              of: guideBody,
+              matching: find.textContaining(
+                '• Homescreen: Open Settings — Ctrl+Shift+S',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: guideBody,
+              matching: find.textContaining(
+                '• Archived Preset Reminders: Add New Reminder — Unassigned',
+              ),
+            ),
+            findsOneWidget,
+          );
 
           ctrl.dispose();
         },

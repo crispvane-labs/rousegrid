@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../search/boolean_query_engine.dart';
+import '../../shortcuts/shortcut_keys_model.dart';
 
 /// Canonical Help menu items defined by the Master Blueprint:
 /// - `Search Help` fixed at top
@@ -122,14 +123,42 @@ class HelpTopicsRepository {
     ),
   ];
 
+  /// Builds the alphabetical `Shortcut Keys` Help guide reflecting live
+  /// [shortcutBindings] (or the vanilla all-Unassigned default when omitted).
+  static HelpTopicEntry shortcutKeysEntry({
+    RousegridShortcutBindings? shortcutBindings,
+  }) {
+    final bindings = shortcutBindings ?? const RousegridShortcutBindings.empty();
+    return HelpTopicEntry(
+      id: 'shortcut_keys',
+      title: 'Shortcut Keys',
+      section: 'shortcuts',
+      tags: const [
+        'shortcut',
+        'shortcuts',
+        'hotkey',
+        'hotkeys',
+        'keyboard',
+        'keybinding',
+        'alphabetical',
+        'unassigned',
+      ],
+      body: bindings.formatAlphabeticalGuideText(),
+    );
+  }
+
   /// Returns the strictly alphabetized `Help` menu items below `Search Help`
   /// for [platform], enforcing the macOS & Windows `About` placement exception.
-  static List<HelpTopicEntry> entriesForPlatform(TargetPlatform platform) {
+  static List<HelpTopicEntry> entriesForPlatform(
+    TargetPlatform platform, {
+    RousegridShortcutBindings? shortcutBindings,
+  }) {
     final isDesktopAboutException =
         platform == TargetPlatform.macOS || platform == TargetPlatform.windows;
     final items = <HelpTopicEntry>[
       if (!isDesktopAboutException) aboutEntry,
       ...coreAlphabeticalEntries,
+      shortcutKeysEntry(shortcutBindings: shortcutBindings),
     ];
     items.sort(
       (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),

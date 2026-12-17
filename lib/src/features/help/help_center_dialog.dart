@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../search/boolean_query_engine.dart';
+import '../../shortcuts/shortcut_keys_model.dart';
 import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import 'help_topics_repository.dart';
@@ -9,6 +10,7 @@ Future<void> showRousegridHelpDialog({
   required BuildContext context,
   String? initialTopicId,
   bool showOperatorChipsExpanded = false,
+  RousegridShortcutBindings? shortcutBindings,
 }) {
   return showDialog<void>(
     context: context,
@@ -16,6 +18,7 @@ Future<void> showRousegridHelpDialog({
       return RousegridHelpDialog(
         initialTopicId: initialTopicId,
         showOperatorChipsExpanded: showOperatorChipsExpanded,
+        shortcutBindings: shortcutBindings,
       );
     },
   );
@@ -26,10 +29,12 @@ class RousegridHelpDialog extends StatefulWidget {
     super.key,
     this.initialTopicId,
     this.showOperatorChipsExpanded = false,
+    this.shortcutBindings,
   });
 
   final String? initialTopicId;
   final bool showOperatorChipsExpanded;
+  final RousegridShortcutBindings? shortcutBindings;
 
   @override
   State<RousegridHelpDialog> createState() => _RousegridHelpDialogState();
@@ -93,6 +98,7 @@ class _RousegridHelpDialogState extends State<RousegridHelpDialog> {
     final colorScheme = theme.colorScheme;
     final platformTopics = HelpTopicsRepository.entriesForPlatform(
       theme.platform,
+      shortcutBindings: widget.shortcutBindings,
     );
 
     final List<HelpTopicEntry> filtered = BooleanQueryEngine.filter(

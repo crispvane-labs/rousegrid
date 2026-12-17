@@ -332,6 +332,24 @@ class RousegridShortcutBindings {
   String displayLabelFor(RousegridShortcutAction action) =>
       _map[action]?.displayLabel ?? 'Unassigned';
 
+  /// Formats a human-readable, strictly alphabetical (`A -> Z`) guide listing
+  /// all shortcut keys for all parts of Rousegrid, reflecting live bindings
+  /// (or `Unassigned` on vanilla installation / first startup).
+  String formatAlphabeticalGuideText() {
+    final buffer = StringBuffer()
+      ..writeln(
+        'All shortcut keys across every part of Rousegrid (listed '
+        'alphabetically). Default on vanilla installation / first startup: '
+        'Unassigned (no shortcut keys assigned). Assign or change any '
+        'shortcut in Settings -> Shortcut Keys.',
+      )
+      ..writeln();
+    for (final action in RousegridShortcutAction.alphabetical) {
+      buffer.writeln('• ${action.label} — ${displayLabelFor(action)}');
+    }
+    return buffer.toString().trimRight();
+  }
+
   /// Returns an existing action that already uses [binding] (excluding
   /// [excluding]), or `null` if no conflict exists.
   RousegridShortcutAction? findConflict(
