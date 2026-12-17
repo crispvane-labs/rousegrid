@@ -117,7 +117,6 @@ void main() {
         await tester.ensureVisible(add0);
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('88 / 88 presets'), findsOneWidget);
         expect(
           find.byKey(const Key('max_preset_messages_limit_note_0')),
           findsOneWidget,
@@ -128,13 +127,16 @@ void main() {
             tester.widget<ButtonStyleButton>(add0);
         expect(addBtnWidgetAt88.onPressed, isNull);
 
-        // Open Archived Preset Reminders (87 archived), delete #1 -> drops to 87 / 88 and re-enables Add!
+        // Open Archived Preset Reminders (87 archived), verify 88 / 88 presets counter at top row,
+        // delete #1 -> drops to 87 / 88 and re-enables Add!
         final archivedBtn = find.byKey(
           const Key('archived_preset_reminders_button'),
         );
         await tester.ensureVisible(archivedBtn);
         await tester.tap(archivedBtn);
         await tester.pumpAndSettle();
+
+        expect(find.textContaining('88 / 88 presets'), findsOneWidget);
 
         final del1 = find.byKey(const Key('delete_preset_message_button_1'));
         await tester.ensureVisible(del1);

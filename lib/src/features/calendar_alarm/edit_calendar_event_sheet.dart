@@ -978,8 +978,6 @@ class _DiemleafCalendarEventEditorSheetState
           onChanged: ctrl.setPresetSearchQuery,
           decoration: InputDecoration(
             labelText: 'Search Preset Messages (Boolean & Operators)',
-            hintText:
-                'e.g., (coffee OR 咖啡) AND NOT tea, "drink water", water AROUND(4) first, lang:zh',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1311,7 +1309,6 @@ class _DiemleafCalendarEventEditorSheetState
   }) {
     final entry = ctrl.draftEntries[entryIndex];
     final entryDetected = LanguageDetector.detect(entry.text);
-    final entryRuneCount = entry.text.runes.length;
     final entryController = _entryControllers[entry.id]!;
     final entryFocusNode = _entryFocusNodes[entry.id]!;
     final isSavedActive = ctrl.isEntrySavedAndActive(entryIndex);
@@ -1368,13 +1365,8 @@ class _DiemleafCalendarEventEditorSheetState
               labelText: isPrimaryActiveSlot
                   ? 'Preset Spoken Reminder Message'
                   : 'Preset Spoken Reminder Message #${archivedDisplayPosition ?? entryIndex}',
-              hintText:
-                  'e.g., Do not drink coffee first thing — drink water first. / 刚睡醒请先不要喝咖啡。',
               alignLabelWithHint: true,
               border: const OutlineInputBorder(),
-              helperText:
-                  '$entryRuneCount / ${PresetMessageModel.maxCharacters} characters · '
-                  '${ctrl.draftEntries.length} / ${PresetMessageModel.maxPresetMessages} presets',
               errorText: ctrl.validationErrorForEntry(entry.id),
               errorMaxLines: 3,
             ),

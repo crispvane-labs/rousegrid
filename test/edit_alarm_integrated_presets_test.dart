@@ -66,6 +66,14 @@ void main() {
           expect(find.byKey(const Key('save_preset_button')), findsNothing);
           expect(find.byKey(const Key('preview_voice_button')), findsNothing);
 
+          // Batch 6 Item 17/17: Search box and Preset Spoken Reminder Message textbox have no helper/hint info text while staying active.
+          final searchFieldWidget = tester.widget<TextField>(searchBox);
+          expect(searchFieldWidget.decoration?.hintText, isNull);
+          expect(searchFieldWidget.decoration?.helperText, isNull);
+          final presetFieldWidget = tester.widget<TextField>(presetTextbox);
+          expect(presetFieldWidget.decoration?.hintText, isNull);
+          expect(presetFieldWidget.decoration?.helperText, isNull);
+
           // Search box sits strictly above Preset Spoken Reminder Message textbox inside Edit Alarm.
           expect(
             tester.getTopLeft(searchBox).dy,
