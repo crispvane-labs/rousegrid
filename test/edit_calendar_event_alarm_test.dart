@@ -85,18 +85,16 @@ void main() {
         await tester.pumpWidget(RousegridApp(controller: controller));
         await tester.pumpAndSettle();
 
-        final editBtn = find.byKey(const Key('pick_wake_up_time_button'));
-        await tester.ensureVisible(editBtn);
+        // Batch 6 Item 16/17: Edit Alarm is integrated inline under Daily Wake-Up Alarm.
+        expect(find.byKey(const Key('pick_wake_up_time_button')), findsNothing);
+        expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
         expect(find.text('Edit Alarm'), findsOneWidget);
         expect(find.text('Edit Calendar Event'), findsNothing);
-        await tester.tap(editBtn);
-        await tester.pumpAndSettle();
 
         expect(
           find.byKey(const Key('edit_calendar_event_header_text')),
           findsOneWidget,
         );
-        expect(find.text('Edit Alarm'), findsWidgets);
 
         // 1. Verify Pinned / Not Pinned button and star icon are completely removed.
         expect(
@@ -237,13 +235,9 @@ void main() {
           findsNothing,
         );
         expect(find.byIcon(Icons.star), findsNothing);
-        expect(find.text('Drink Water First Alarm'), findsOneWidget);
+        expect(find.text('Drink Water First Alarm'), findsWidgets);
 
-        // 7. Re-open Edit Calendar Event and verify two-step Delete -> Confirm Deletion resets cleanly.
-        await tester.ensureVisible(editBtn);
-        await tester.tap(editBtn);
-        await tester.pumpAndSettle();
-
+        // 7. Verify inline two-step Delete -> Confirm Deletion resets cleanly.
         final deleteBtn = find.byKey(const Key('calendar_event_delete_button'));
         await tester.ensureVisible(deleteBtn);
         await tester.tap(deleteBtn);

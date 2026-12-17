@@ -40,13 +40,10 @@ void main() {
       expect(find.textContaining('Auto-Personalized Voice:'), findsNothing);
       expect(controller.detectedLanguage.bcp47Tag, 'en-AU');
 
-      // Preset editor controls now live inside 'Edit Alarm' rather than on the homescreen.
-      expect(find.byKey(const Key('preset_message_textfield')), findsNothing);
-      final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-      await tester.ensureVisible(editAlarmBtn);
+      // Batch 6 Item 16/17: Edit Alarm is integrated inline under Daily Wake-Up Alarm on the homescreen.
+      expect(find.byKey(const Key('pick_wake_up_time_button')), findsNothing);
+      expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
       expect(find.text('Edit Alarm'), findsOneWidget);
-      await tester.tap(editAlarmBtn);
-      await tester.pumpAndSettle();
 
       // Batch 6 Item 13/17: Save Preset Message & Preview Voice buttons below Archived Preset Reminders are removed.
       expect(find.byKey(const Key('save_preset_button')), findsNothing);
@@ -110,13 +107,7 @@ void main() {
         findsWidgets,
       );
 
-      // Close 'Edit Alarm' sheet and confirm homescreen Currently Active Alarm Message box is removed (Batch 6 Item 7/17).
-      final closeSheetBtn = find.byKey(
-        const Key('close_edit_calendar_event_button'),
-      );
-      await tester.ensureVisible(closeSheetBtn);
-      await tester.tap(closeSheetBtn);
-      await tester.pumpAndSettle();
+      // Confirm homescreen Currently Active Alarm Message box remains removed (Batch 6 Item 7/17).
       expect(
         controller.activeSavedMessage,
         '刚醒来头脑迷糊，千万不要喝咖啡，先喝一杯水。',

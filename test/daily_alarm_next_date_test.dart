@@ -107,7 +107,7 @@ void main() {
 
         // Default 07:00 alarm at 11:45 AM on Wed 16 Dec 2026 -> next alarm is Thu, 17 Dec 2026.
         expect(find.text('Thu, 17 Dec 2026'), findsOneWidget);
-        expect(find.text('07:00 AM'), findsOneWidget);
+        expect(find.text('07:00 AM'), findsWidgets);
         expect(find.textContaining('07:00 ('), findsNothing);
 
         // Verify "Date" is strictly positioned ABOVE "Time" (`dateRect.bottom <= timeRect.top`),
@@ -123,7 +123,7 @@ void main() {
         await presetCtrl.updateDailyAlarmSchedule(hour: 18, minute: 30);
         await tester.pumpAndSettle();
         expect(find.text('Wed, 16 Dec 2026'), findsOneWidget);
-        expect(find.text('06:30 PM'), findsOneWidget);
+        expect(find.text('06:30 PM'), findsWidgets);
         expect(find.textContaining('18:30'), findsNothing);
 
         // Update schedule with a future start date (`2027-01-15`) -> displays Fri, 15 Jan 2027.
@@ -136,15 +136,30 @@ void main() {
           alertChoice: DiemleafAlarmAlertChoice.noAlert,
         );
         await tester.pumpAndSettle();
-        expect(find.text('Fri, 15 Jan 2027'), findsOneWidget);
-        expect(find.text('06:15 AM'), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('scheduled_date_display_text')),
+              )
+              .data,
+          'Fri, 15 Jan 2027',
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('scheduled_time_display_text')),
+              )
+              .data,
+          '06:15 AM',
+        );
 
-        // Tapping the next-alarm Date opens the alarm schedule editor sheet.
+        // Tapping the next-alarm Date keeps the inline Edit Alarm editor integrated on homescreen (zero BottomSheet).
         final dateTapTarget = find.byKey(const Key('scheduled_date_tap_target'));
         await tester.ensureVisible(dateTapTarget);
         await tester.tap(dateTapTarget);
         await tester.pumpAndSettle();
-        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
       },
     );
   });

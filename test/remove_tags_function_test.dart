@@ -64,11 +64,7 @@ void main() {
             findsNothing,
           );
 
-          final editBtn = find.byKey(const Key('pick_wake_up_time_button'));
-          await tester.ensureVisible(editBtn);
-          await tester.pumpAndSettle();
-          await tester.tap(editBtn);
-          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           // Edit Alarm renders zero Tags header, textbox, Add button, or tag chips.
           expect(find.text('Tags'), findsNothing);

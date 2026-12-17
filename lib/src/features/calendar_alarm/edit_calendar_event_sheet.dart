@@ -83,18 +83,54 @@ Future<CalendarEventAlarmEditResult?> showDiemleafEditCalendarEventSheet({
   );
 }
 
+/// Inline homescreen 'Edit Alarm' editor integrated directly under
+/// 'Daily Wake-Up Alarm' (Batch 6 Item 16/17).
+class DiemleafInlineEditAlarmPanel extends StatelessWidget {
+  const DiemleafInlineEditAlarmPanel({
+    super.key,
+    required this.presetController,
+    required this.isRinging,
+  });
+
+  final PresetMessageController presetController;
+  final bool isRinging;
+
+  @override
+  Widget build(BuildContext context) {
+    final initialChoice = DiemleafAlarmAlertChoice.fromAlarmState(
+      isEnabled: presetController.dailySchedule.isEnabled,
+      outputMode: presetController.alarmOutputMode,
+    );
+    return AbsorbPointer(
+      absorbing: isRinging,
+      child: Opacity(
+        opacity: isRinging ? 0.5 : 1.0,
+        child: _DiemleafCalendarEventEditorSheet(
+          presetController: presetController,
+          initialSchedule: presetController.dailySchedule,
+          initialAlertChoice: initialChoice,
+          deviceTimeZoneInfo: presetController.deviceTimeZoneInfo,
+          isEmbedded: true,
+        ),
+      ),
+    );
+  }
+}
+
 class _DiemleafCalendarEventEditorSheet extends StatefulWidget {
   const _DiemleafCalendarEventEditorSheet({
     required this.presetController,
     required this.initialSchedule,
     required this.initialAlertChoice,
     required this.deviceTimeZoneInfo,
+    this.isEmbedded = false,
   });
 
   final PresetMessageController presetController;
   final DailyAlarmSchedule initialSchedule;
   final DiemleafAlarmAlertChoice initialAlertChoice;
   final DeviceTimeZoneInfo deviceTimeZoneInfo;
+  final bool isEmbedded;
 
   @override
   State<_DiemleafCalendarEventEditorSheet> createState() =>
@@ -109,6 +145,8 @@ class _DiemleafCalendarEventEditorSheetState
   String? _selectedZoneId;
 
   late DiemleafAlarmAlertChoice _alertChoice;
+  late DailyAlarmSchedule _lastSyncedSchedule;
+  late DiemleafAlarmAlertChoice _lastSyncedAlertChoice;
   String? _errorMessage;
 
   final Map<String, TextEditingController> _entryControllers =
@@ -164,6 +202,8 @@ class _DiemleafCalendarEventEditorSheetState
     _selectedZoneId = s.zoneId;
 
     _alertChoice = widget.initialAlertChoice;
+    _lastSyncedSchedule = s;
+    _lastSyncedAlertChoice = widget.initialAlertChoice;
 
     _presetSearchController = TextEditingController(
       text: widget.presetController.presetSearchQuery,
@@ -203,6 +243,37 @@ class _DiemleafCalendarEventEditorSheetState
 
   void _syncFromPresetController() {
     _syncEntryControllers();
+    if (widget.isEmbedded) {
+      final latestSchedule = widget.presetController.dailySchedule;
+      final latestAlert = DiemleafAlarmAlertChoice.fromAlarmState(
+        isEnabled: latestSchedule.isEnabled,
+        outputMode: widget.presetController.alarmOutputMode,
+      );
+      if (latestSchedule != _lastSyncedSchedule ||
+          latestAlert != _lastSyncedAlertChoice) {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        if (_titleController.text != latestSchedule.effectiveTitle) {
+          _titleController.value = TextEditingValue(
+            text: latestSchedule.effectiveTitle,
+            selection: TextSelection.collapsed(
+              offset: latestSchedule.effectiveTitle.length,
+            ),
+          );
+        }
+        _startDate =
+            DailyAlarmSchedule.parseIsoDate(latestSchedule.startDateIso) ??
+            today;
+        _startTime = TimeOfDay(
+          hour: latestSchedule.hour,
+          minute: latestSchedule.minute,
+        );
+        _selectedZoneId = latestSchedule.zoneId;
+        _alertChoice = latestAlert;
+        _lastSyncedSchedule = latestSchedule;
+        _lastSyncedAlertChoice = latestAlert;
+      }
+    }
     final query = widget.presetController.presetSearchQuery;
     if (_presetSearchController.text != query) {
       _presetSearchController.value = TextEditingValue(
@@ -445,6 +516,16 @@ class _DiemleafCalendarEventEditorSheetState
     );
 
     RousegridKeyboardDismiss.hide(context);
+    if (widget.isEmbedded) {
+      await widget.presetController.applyCalendarEventAlarmConfig(
+        schedule: updated,
+        alertChoice: _alertChoice,
+      );
+      if (mounted && _errorMessage != null) {
+        setState(() => _errorMessage = null);
+      }
+      return;
+    }
     Navigator.of(context).pop(
       CalendarEventAlarmEditResult(
         deleted: false,
@@ -462,61 +543,54 @@ class _DiemleafCalendarEventEditorSheetState
     final ctrl = widget.presetController;
     _syncEntryControllers();
 
-    return GestureDetector(
-      key: const Key('edit_alarm_keyboard_dismiss_detector'),
-      behavior: HitTestBehavior.translucent,
-      onTap: () => RousegridKeyboardDismiss.hide(context),
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          key: const Key('edit_calendar_event_scroll_view'),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-          child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final editorColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Header: "Edit Alarm" (+ Close button only when shown as a modal sheet)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Header: "Edit Alarm" + Close button
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Edit Alarm',
-                      key: const Key('edit_calendar_event_header_text'),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Edit Alarm',
+                  key: const Key('edit_calendar_event_header_text'),
+                  style: widget.isEmbedded
+                      ? theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        )
+                      : theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                 ),
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    key: const Key('close_edit_calendar_event_button'),
-                    tooltip: 'Close editor',
-                    style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
-                      isLight: isLight,
-                      isTapped: _isSheetButtonTapped(
-                        'close_edit_calendar_event_button',
-                      ),
-                    ),
-                    onPressed: () {
-                      _markSheetButtonTapped(
-                        'close_edit_calendar_event_button',
-                      );
-                      RousegridKeyboardDismiss.hide(context);
-                      Navigator.of(context).pop();
-                    },
-                    icon: const Icon(Icons.close),
-                  ),
-                ),
-              ],
+              ),
             ),
+            if (!widget.isEmbedded)
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  key: const Key('close_edit_calendar_event_button'),
+                  tooltip: 'Close editor',
+                  style: RousegridMonochromeTheme.tappedAwareIconButtonStyle(
+                    isLight: isLight,
+                    isTapped: _isSheetButtonTapped(
+                      'close_edit_calendar_event_button',
+                    ),
+                  ),
+                  onPressed: () {
+                    _markSheetButtonTapped(
+                      'close_edit_calendar_event_button',
+                    );
+                    RousegridKeyboardDismiss.hide(context);
+                    Navigator.of(context).pop();
+                  },
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+          ],
+        ),
             const SizedBox(height: 14),
 
             // 1. Edit event title
@@ -742,15 +816,22 @@ class _DiemleafCalendarEventEditorSheetState
                         onOpened: () => _markSheetButtonTapped(
                           'calendar_event_delete_button',
                         ),
-                        onSelected: (val) {
+                        onSelected: (val) async {
                           _markSheetButtonTapped(
                             'calendar_event_delete_button',
                           );
                           if (val == 'confirm_delete') {
                             RousegridKeyboardDismiss.hide(context);
-                            Navigator.of(context).pop(
-                              const CalendarEventAlarmEditResult(deleted: true),
-                            );
+                            if (widget.isEmbedded) {
+                              await widget.presetController
+                                  .deleteCalendarEventAlarmConfig();
+                            } else {
+                              Navigator.of(context).pop(
+                                const CalendarEventAlarmEditResult(
+                                  deleted: true,
+                                ),
+                              );
+                            }
                           }
                         },
                         itemBuilder: (ctx) => <PopupMenuEntry<String>>[
@@ -826,8 +907,29 @@ class _DiemleafCalendarEventEditorSheetState
               ],
             ),
           ],
+        );
+
+    if (widget.isEmbedded) {
+      return KeyedSubtree(
+        key: const Key('inline_edit_alarm_panel'),
+        child: editorColumn,
+      );
+    }
+
+    return GestureDetector(
+      key: const Key('edit_alarm_keyboard_dismiss_detector'),
+      behavior: HitTestBehavior.translucent,
+      onTap: () => RousegridKeyboardDismiss.hide(context),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-      ),
+        child: SingleChildScrollView(
+          key: const Key('edit_calendar_event_scroll_view'),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+          child: editorColumn,
+        ),
       ),
     );
   }
@@ -1153,7 +1255,7 @@ class _DiemleafCalendarEventEditorSheetState
             ),
           ),
         ],
-        if (ctrl.statusBanner != null) ...[
+        if (!widget.isEmbedded && ctrl.statusBanner != null) ...[
           const SizedBox(height: 12),
           Container(
             key: const Key('edit_alarm_preset_status_banner'),
@@ -1279,7 +1381,7 @@ class _DiemleafCalendarEventEditorSheetState
           ),
           const SizedBox(height: 8),
           Wrap(
-            spacing: 6,
+            spacing: 4,
             runSpacing: 8,
             children: [
               Semantics(
@@ -1294,7 +1396,7 @@ class _DiemleafCalendarEventEditorSheetState
                     key: Key('set_active_preset_button_$entryIndex'),
                     style: ButtonStyle(
                       padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                       ),
                       backgroundColor: WidgetStatePropertyAll<Color>(activeBg),
                       foregroundColor: WidgetStatePropertyAll<Color>(activeFg),
@@ -1340,7 +1442,7 @@ class _DiemleafCalendarEventEditorSheetState
                         'clear_preset_text_button_$entryIndex',
                       ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
+                        horizontal: 8,
                         vertical: 10,
                       ),
                     ),
@@ -1369,7 +1471,7 @@ class _DiemleafCalendarEventEditorSheetState
                       'save_preset_entry_button_$entryIndex',
                     ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 8,
                       vertical: 10,
                     ),
                   ),
@@ -1400,7 +1502,7 @@ class _DiemleafCalendarEventEditorSheetState
                         'add_preset_message_button_$entryIndex',
                       ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+                        horizontal: 8,
                         vertical: 10,
                       ),
                     ),
@@ -1441,7 +1543,7 @@ class _DiemleafCalendarEventEditorSheetState
                         'delete_preset_message_button_$entryIndex',
                       ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+                        horizontal: 8,
                         vertical: 10,
                       ),
                     ),

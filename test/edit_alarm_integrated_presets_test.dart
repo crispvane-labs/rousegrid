@@ -26,38 +26,12 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          // 1. Button is rephrased from 'Edit Calendar Event' to 'Edit Alarm'.
+          // 1. Batch 6 Item 16/17: 'Edit Alarm' is integrated inline at homescreen level under 'Daily Wake-Up Alarm'
+          // (no modal-opening button, no 'Edit Calendar Event' label, no BottomSheet).
           expect(find.text('Edit Calendar Event'), findsNothing);
-          final editAlarmBtn = find.byKey(
-            const Key('pick_wake_up_time_button'),
-          );
-          await tester.ensureVisible(editAlarmBtn);
-          expect(editAlarmBtn, findsOneWidget);
+          expect(find.byKey(const Key('pick_wake_up_time_button')), findsNothing);
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
           expect(find.text('Edit Alarm'), findsOneWidget);
-
-          // 2. Search Preset Messages, Preset Spoken Reminder Message textbox, and associated
-          // preset buttons are NOT displayed on the homescreen.
-          expect(
-            find.byKey(const Key('preset_messages_search_textfield')),
-            findsNothing,
-          );
-          expect(
-            find.byKey(const Key('preset_message_textfield')),
-            findsNothing,
-          );
-          expect(
-            find.byKey(const Key('set_active_preset_button_0')),
-            findsNothing,
-          );
-          expect(
-            find.byKey(const Key('add_preset_message_button_0')),
-            findsNothing,
-          );
-          expect(find.byKey(const Key('save_preset_button')), findsNothing);
-
-          // 3. Open 'Edit Alarm' -> sheet header reads 'Edit Alarm' and integrates all preset controls.
-          await tester.tap(editAlarmBtn);
-          await tester.pumpAndSettle();
 
           final headerText = tester.widget<Text>(
             find.byKey(const Key('edit_calendar_event_header_text')),
@@ -109,7 +83,7 @@ void main() {
             find.byKey(const Key('calendar_event_error_text')),
             findsOneWidget,
           );
-          expect(find.byType(BottomSheet), findsOneWidget);
+          expect(find.byType(BottomSheet), findsNothing);
 
           // 5. Enter a new custom reminder message + tap bottom 'Save' -> saves preset & schedule atomically!
           await tester.ensureVisible(presetTextbox);
@@ -123,7 +97,7 @@ void main() {
           await tester.tap(sheetSaveBtn);
           await tester.pumpAndSettle();
 
-          expect(find.byType(BottomSheet), findsNothing);
+          expect(find.byKey(const Key('calendar_event_error_text')), findsNothing);
           expect(
             ctrl.activeSavedMessage,
             'Stop! Drink 500 ml of pure water before touching the coffee machine. #hydration',

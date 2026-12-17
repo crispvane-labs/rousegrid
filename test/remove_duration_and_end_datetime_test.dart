@@ -67,11 +67,7 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: controller));
           await tester.pumpAndSettle();
 
-          final editBtn = find.byKey(const Key('pick_wake_up_time_button'));
-          await tester.ensureVisible(editBtn);
-          await tester.pumpAndSettle();
-          await tester.tap(editBtn);
-          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           // Start date & time remain present and functional.
           expect(find.text('Start'), findsOneWidget);

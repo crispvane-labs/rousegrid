@@ -32,6 +32,7 @@ class PresetMessageScreen extends StatefulWidget {
 class _PresetMessageScreenState extends State<PresetMessageScreen>
     with WidgetsBindingObserver {
   late final FocusNode _stopAlarmFocusNode;
+  final GlobalKey _inlineEditAlarmKey = GlobalKey();
   late final AlarmSequencerController _alarmController;
   late final bool _ownsAlarmController;
   late final AlarmScheduleCoordinator _scheduleCoordinator;
@@ -184,30 +185,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     }
   }
 
-  Future<void> _openEditCalendarEventAlarmSheet() async {
+  void _scrollToInlineEditAlarm() {
     RousegridKeyboardDismiss.hide(context);
-    final ctrl = widget.controller;
-    final initialChoice = DiemleafAlarmAlertChoice.fromAlarmState(
-      isEnabled: ctrl.dailySchedule.isEnabled,
-      outputMode: ctrl.alarmOutputMode,
-    );
-    final result = await showDiemleafEditCalendarEventSheet(
-      context: context,
-      presetController: ctrl,
-      initialSchedule: ctrl.dailySchedule,
-      initialAlertChoice: initialChoice,
-      deviceTimeZoneInfo: ctrl.deviceTimeZoneInfo,
-    );
-    if (mounted) {
-      RousegridKeyboardDismiss.hide(context);
-    }
-    if (result == null || !mounted) return;
-    if (result.deleted) {
-      await ctrl.deleteCalendarEventAlarmConfig();
-    } else if (result.schedule != null && result.alertChoice != null) {
-      await ctrl.applyCalendarEventAlarmConfig(
-        schedule: result.schedule!,
-        alertChoice: result.alertChoice!,
+    final ctx = _inlineEditAlarmKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
       );
     }
   }
@@ -659,7 +644,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 borderRadius: BorderRadius.circular(6),
                                 onTap: alarm.isRinging
                                     ? null
-                                    : _openEditCalendarEventAlarmSheet,
+                                    : _scrollToInlineEditAlarm,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 2,
@@ -689,7 +674,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                                 borderRadius: BorderRadius.circular(6),
                                 onTap: alarm.isRinging
                                     ? null
-                                    : _openEditCalendarEventAlarmSheet,
+                                    : _scrollToInlineEditAlarm,
                                 child: Text(
                                   ctrl.dailySchedule.combinedTimeLabel,
                                   key: const Key(
@@ -877,38 +862,14 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               ),
                             ),
                           ],
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 8,
-                            children: [
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 48,
-                                ),
-                                child: OutlinedButton.icon(
-                                  key: const Key('pick_wake_up_time_button'),
-                                  style:
-                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
-                                        isLight: isLight,
-                                        isTapped: ctrl.isButtonTapped(
-                                          'pick_wake_up_time_button',
-                                        ),
-                                      ),
-                                  onPressed: alarm.isRinging
-                                      ? null
-                                      : () {
-                                          ctrl.markButtonTapped(
-                                            'pick_wake_up_time_button',
-                                          );
-                                          _openEditCalendarEventAlarmSheet();
-                                        },
-                                  icon: const Icon(Icons.edit_calendar_outlined),
-                                  label: const Text('Edit Alarm'),
-                                ),
-                              ),
-                            ],
-                          ),
+                          if (!alarm.isRinging) ...[
+                            const Divider(height: 28),
+                            DiemleafInlineEditAlarmPanel(
+                              key: _inlineEditAlarmKey,
+                              presetController: ctrl,
+                              isRinging: alarm.isRinging,
+                            ),
+                          ],
                         ],
                       ),
                     ),

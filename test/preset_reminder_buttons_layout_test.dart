@@ -26,13 +26,7 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: controller));
           await tester.pumpAndSettle();
 
-          final editAlarmBtn = find.byKey(
-            const Key('pick_wake_up_time_button'),
-          );
-          await tester.ensureVisible(editAlarmBtn);
-          await tester.pumpAndSettle();
-          await tester.tap(editAlarmBtn);
-          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           // 1. Removed quick-preset chips do not exist anywhere in Edit Alarm.
           expect(find.byKey(const Key('preset_chip_english')), findsNothing);

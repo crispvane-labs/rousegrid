@@ -46,13 +46,8 @@ void main() {
             findsOneWidget,
           );
 
-          // 2. Open Edit Alarm -> choose 'Notify with alarm' -> Save -> arms Daily Wake-Up Alarm cleanly.
-          final editAlarmBtn = find.byKey(
-            const Key('pick_wake_up_time_button'),
-          );
-          await tester.ensureVisible(editAlarmBtn);
-          await tester.tap(editAlarmBtn);
-          await tester.pumpAndSettle();
+          // 2. Inline Edit Alarm -> choose 'Notify with alarm' -> Save -> arms Daily Wake-Up Alarm cleanly.
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           final notifyAlarmBtn = find.byKey(
             const Key('calendar_event_alert_notify_with_alarm'),
@@ -69,11 +64,7 @@ void main() {
           expect(ctrl.dailySchedule.isEnabled, isTrue);
           expect(find.textContaining('Armed · Rings in'), findsOneWidget);
 
-          // 3. Re-open Edit Alarm -> choose 'No alert' -> Save -> disarms cleanly with zero timers left open.
-          await tester.ensureVisible(editAlarmBtn);
-          await tester.tap(editAlarmBtn);
-          await tester.pumpAndSettle();
-
+          // 3. Inline Edit Alarm -> choose 'No alert' -> Save -> disarms cleanly with zero timers left open.
           final noAlertBtn = find.byKey(
             const Key('calendar_event_alert_no_alert'),
           );

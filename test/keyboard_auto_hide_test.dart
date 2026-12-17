@@ -110,14 +110,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // 2. Edit Alarm: focus Preset Spoken Reminder Message textbox, tap non-text header -> auto-hides;
-          //    focus again and close Edit Alarm back to homescreen -> keyboard hides on homescreen!
-          final editAlarmBtn = find.byKey(
-            const Key('pick_wake_up_time_button'),
-          );
-          await tester.ensureVisible(editAlarmBtn);
-          await tester.tap(editAlarmBtn);
-          await tester.pumpAndSettle();
+          // 2. Inline Edit Alarm on homescreen: focus Preset Spoken Reminder Message textbox, tap non-text header -> auto-hides;
+          //    focus Search Preset Messages and tap homescreen header -> keyboard hides on homescreen!
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           final presetField = find.byKey(const Key('preset_message_textfield'));
           await tester.ensureVisible(presetField);
@@ -135,7 +130,7 @@ void main() {
           expect(hasFocusedEditableText(), isFalse);
           expect(textInputMethods, contains('TextInput.hide'));
 
-          // Focus Search Preset Messages and close Edit Alarm -> homescreen has zero stuck keyboard!
+          // Focus Search Preset Messages and tap homescreen header -> homescreen has zero stuck keyboard!
           final presetSearchField = find.byKey(
             const Key('preset_messages_search_textfield'),
           );
@@ -145,11 +140,11 @@ void main() {
           expect(hasFocusedEditableText(), isTrue);
 
           textInputMethods.clear();
-          final closeEditBtn = find.byKey(
-            const Key('close_edit_calendar_event_button'),
+          final homescreenHeader = find.byKey(
+            const Key('wakeup_header_helper_text'),
           );
-          await tester.ensureVisible(closeEditBtn);
-          await tester.tap(closeEditBtn);
+          await tester.ensureVisible(homescreenHeader);
+          await tester.tap(homescreenHeader);
           await tester.pumpAndSettle();
           expect(hasFocusedEditableText(), isFalse);
           expect(textInputMethods, contains('TextInput.hide'));

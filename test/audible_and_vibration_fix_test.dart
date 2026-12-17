@@ -206,11 +206,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-        await tester.ensureVisible(editAlarmBtn);
-        await tester.pumpAndSettle();
-        await tester.tap(editAlarmBtn);
-        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
         final audibleVibAlert = find.byKey(
           const Key('calendar_event_alert_notify_with_alarm_and_vibration'),

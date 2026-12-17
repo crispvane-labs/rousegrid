@@ -68,13 +68,8 @@ void main() {
           );
           expect(find.byIcon(Icons.star), findsNothing);
 
-          // Open Edit Alarm -> zero Pinned / Not Pinned button or star icon.
-          final editAlarmFinder = find.byKey(
-            const Key('pick_wake_up_time_button'),
-          );
-          await tester.ensureVisible(editAlarmFinder);
-          await tester.tap(editAlarmFinder);
-          await tester.pumpAndSettle();
+          // Inline Edit Alarm under Daily Wake-Up Alarm -> zero Pinned / Not Pinned button or star icon.
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           expect(
             find.byKey(const Key('calendar_event_pinned_button')),

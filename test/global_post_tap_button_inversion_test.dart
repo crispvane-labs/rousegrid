@@ -60,28 +60,9 @@ void main() {
             findsNothing,
           );
 
-          // 2. Open Edit Alarm -> verify Edit Alarm button, search operator ActionChip, Clear Text, Save
-          final editAlarmFinder = find.byKey(
-            const Key('pick_wake_up_time_button'),
-          );
-          await tester.ensureVisible(editAlarmFinder);
-          final idleEditAlarm = tester.widget<ButtonStyleButton>(
-            editAlarmFinder,
-          );
-          expect(
-            idleEditAlarm.style!.backgroundColor!.resolve(
-              const <WidgetState>{},
-            ),
-            RousegridMonochromeTheme.pureWhite,
-          );
-          expect(
-            idleEditAlarm.style!.foregroundColor!.resolve(
-              const <WidgetState>{},
-            ),
-            RousegridMonochromeTheme.pureBlack,
-          );
-          await tester.tap(editAlarmFinder);
-          await tester.pumpAndSettle();
+          // 2. Inline Edit Alarm on homescreen -> verify search operator ActionChip and Save button
+          expect(find.byKey(const Key('pick_wake_up_time_button')), findsNothing);
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           final toggleOperatorsFinder = find.byKey(
             const Key('toggle_preset_search_operators_button'),
@@ -152,18 +133,6 @@ void main() {
           );
           expectInvertedForDarkMode(
             tester.widget<ButtonStyleButton>(entrySaveFinder),
-          );
-
-          // Close Edit Alarm -> verify Edit Alarm button on Homescreen also stayed inverted in Dark Mode
-          final closeEditFinder = find.byKey(
-            const Key('close_edit_calendar_event_button'),
-          );
-          await tester.ensureVisible(closeEditFinder);
-          await tester.pumpAndSettle();
-          await tester.tap(closeEditFinder);
-          await tester.pumpAndSettle();
-          expectInvertedForDarkMode(
-            tester.widget<ButtonStyleButton>(editAlarmFinder),
           );
 
           // 3. Open Settings -> Max Alert Time Limit -> Set Time Limit (Number Pad)

@@ -148,8 +148,9 @@ void main() {
 
         // Verify idle Wake-Up Alarm Audio Loop card is removed and Light Mode theme & dynamic button outline apply.
         expect(find.byKey(const Key('idle_alarm_sequencer_card')), findsNothing);
+        expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
         final lightButtonCtx = tester.element(
-          find.byKey(const Key('pick_wake_up_time_button')),
+          find.byKey(const Key('calendar_event_save_button')),
         );
         final lightTheme = Theme.of(lightButtonCtx);
         expect(lightTheme.scaffoldBackgroundColor, const Color(0xFFFFFFFF));
@@ -163,12 +164,7 @@ void main() {
           const BorderSide(color: Color(0xFFFFFFFF), width: 1.5),
         );
 
-        // Open Edit Alarm and verify selected vs unselected Alerts row inversion in Light Mode.
-        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-        await tester.ensureVisible(editAlarmBtn);
-        await tester.pumpAndSettle();
-        await tester.tap(editAlarmBtn);
-        await tester.pumpAndSettle();
+        // Inline Edit Alarm Alerts rows render directly on homescreen in Light Mode.
 
         Container alertContainer(String keySuffix) {
           final tileFinder = find.byKey(Key('calendar_event_alert_$keySuffix'));

@@ -40,15 +40,14 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          // Open Edit Alarm -> tap Start Time box.
-          final editBtn = find.byKey(const Key('pick_wake_up_time_button'));
-          await tester.ensureVisible(editBtn);
-          await tester.tap(editBtn);
-          await tester.pumpAndSettle();
+          // Inline Edit Alarm under Daily Wake-Up Alarm -> tap Start Time box.
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
-          await tester.tap(
-            find.byKey(const Key('calendar_event_start_time_button')),
+          final startTimeBtn = find.byKey(
+            const Key('calendar_event_start_time_button'),
           );
+          await tester.ensureVisible(startTimeBtn);
+          await tester.tap(startTimeBtn);
           await tester.pumpAndSettle();
 
           expect(

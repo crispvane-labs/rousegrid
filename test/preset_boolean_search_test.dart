@@ -95,14 +95,8 @@ void main() {
         final firstField = find.byKey(const Key('preset_message_textfield'));
         final secondField = find.byKey(const Key('preset_message_textfield_1'));
 
-        // Search Preset Messages and Preset Spoken Reminder Message are integrated inside Edit Alarm.
-        expect(searchBox, findsNothing);
-        expect(firstField, findsNothing);
-
-        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-        await tester.ensureVisible(editAlarmBtn);
-        await tester.tap(editAlarmBtn);
-        await tester.pumpAndSettle();
+        // Batch 6 Item 16/17: Search Preset Messages and Preset Spoken Reminder Message are integrated inline under Daily Wake-Up Alarm.
+        expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
         await tester.ensureVisible(searchBox);
         await tester.pumpAndSettle();

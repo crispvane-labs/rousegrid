@@ -109,12 +109,8 @@ void main() {
         await tester.pumpWidget(RousegridApp(controller: ctrl));
         await tester.pumpAndSettle();
 
-        // Preset editor lives inside 'Edit Alarm'.
-        expect(find.byKey(const Key('preset_message_textfield')), findsNothing);
-        final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-        await tester.ensureVisible(editAlarmBtn);
-        await tester.tap(editAlarmBtn);
-        await tester.pumpAndSettle();
+        // Preset editor is integrated inline inside 'Edit Alarm' under 'Daily Wake-Up Alarm' (Batch 6 Item 16/17).
+        expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
         final firstField = find.byKey(const Key('preset_message_textfield'));
         final add0 = find.byKey(const Key('add_preset_message_button_0'));
@@ -177,13 +173,7 @@ void main() {
         expect(del1, findsNothing);
         expect(firstField, findsOneWidget);
 
-        // Close Edit Alarm and verify homescreen Currently Active Alarm Message box is removed (Batch 6 Item 7/17).
-        final closeBtn = find.byKey(
-          const Key('close_edit_calendar_event_button'),
-        );
-        await tester.ensureVisible(closeBtn);
-        await tester.tap(closeBtn);
-        await tester.pumpAndSettle();
+        // Homescreen Currently Active Alarm Message box remains removed (Batch 6 Item 7/17).
         expect(
           find.byKey(const Key('saved_message_summary_text')),
           findsNothing,

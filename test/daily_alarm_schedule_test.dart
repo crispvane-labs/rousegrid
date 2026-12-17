@@ -142,20 +142,21 @@ void main() {
       await tester.pumpWidget(RousegridApp(controller: controller));
       await tester.pumpAndSettle();
 
-      expect(find.text('Daily Wake-Up Alarm'), findsOneWidget);
-      expect(find.text('07:00 AM'), findsOneWidget);
+      expect(find.text('Daily Wake-Up Alarm'), findsWidgets);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('scheduled_time_display_text')))
+            .data,
+        '07:00 AM',
+      );
       expect(find.textContaining('07:00 ('), findsNothing);
 
       // Batch 6 Item 10/17: Arm +1 Min (Quick Test) is removed from Daily Wake-Up Alarm.
       expect(find.byKey(const Key('quick_arm_next_minute_button')), findsNothing);
       expect(find.text('Arm +1 Min (Quick Test)'), findsNothing);
 
-      // Arm via Edit Alarm -> Notify with alarm -> Save to trigger denied-permission warning.
-      final armEditAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-      await tester.ensureVisible(armEditAlarmBtn);
-      expect(tester.getSize(armEditAlarmBtn).height, greaterThanOrEqualTo(48));
-      await tester.tap(armEditAlarmBtn);
-      await tester.pumpAndSettle();
+      // Arm via inline Edit Alarm -> Notify with alarm -> Save to trigger denied-permission warning.
+      expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
       final notifyWithAlarm = find.byKey(
         const Key('calendar_event_alert_notify_with_alarm'),
@@ -197,15 +198,11 @@ void main() {
       );
       expect(openPermBtn, findsNothing);
 
-      // Toggle switch is removed from Daily Wake-Up Alarm; disarm cleanly via Edit Alarm -> No alert -> Save.
+      // Toggle switch is removed from Daily Wake-Up Alarm; disarm cleanly via inline Edit Alarm -> No alert -> Save.
       expect(
         find.byKey(const Key('daily_alarm_enable_switch')),
         findsNothing,
       );
-      final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-      await tester.ensureVisible(editAlarmBtn);
-      await tester.tap(editAlarmBtn);
-      await tester.pumpAndSettle();
 
       final noAlertBtn = find.byKey(const Key('calendar_event_alert_no_alert'));
       await tester.ensureVisible(noAlertBtn);

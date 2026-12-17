@@ -62,12 +62,7 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          final editAlarmBtn = find.byKey(
-            const Key('pick_wake_up_time_button'),
-          );
-          await tester.ensureVisible(editAlarmBtn);
-          await tester.tap(editAlarmBtn);
-          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           final setActive0 = find.byKey(
             const Key('set_active_preset_button_0'),

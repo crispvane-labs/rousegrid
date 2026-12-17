@@ -215,12 +215,8 @@ void main() {
       );
       expect(find.byKey(const Key('output_mode_vibration_only')), findsNothing);
 
-      // 2. Open Edit Alarm -> Alerts -> select Notify with alarm & vibration -> Save -> persists locally.
-      final editAlarmBtn = find.byKey(const Key('pick_wake_up_time_button'));
-      await tester.ensureVisible(editAlarmBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(editAlarmBtn);
-      await tester.pumpAndSettle();
+      // 2. Inline Edit Alarm -> Alerts -> select Notify with alarm & vibration -> Save -> persists locally.
+      expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
       final audibleVibAlert = find.byKey(
         const Key('calendar_event_alert_notify_with_alarm_and_vibration'),
@@ -243,12 +239,7 @@ void main() {
         'audible_and_vibration',
       );
 
-      // 3. Re-open Edit Alarm -> Alerts -> select Notify with no alarm (Vibration Only) -> Save -> trigger alarm -> 0 audio calls!
-      await tester.ensureVisible(editAlarmBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(editAlarmBtn);
-      await tester.pumpAndSettle();
-
+      // 3. Inline Edit Alarm -> Alerts -> select Notify with no alarm (Vibration Only) -> Save -> trigger alarm -> 0 audio calls!
       final vibOnlyAlert = find.byKey(
         const Key('calendar_event_alert_notify_no_alarm'),
       );

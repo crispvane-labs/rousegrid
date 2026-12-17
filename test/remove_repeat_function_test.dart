@@ -102,12 +102,8 @@ void main() {
           expect(find.textContaining('Repeat everyday'), findsNothing);
           expect(find.textContaining('Does not repeat'), findsNothing);
 
-          // Open Edit Alarm and verify Repeat section is completely deleted.
-          final editBtn = find.byKey(const Key('pick_wake_up_time_button'));
-          await tester.ensureVisible(editBtn);
-          await tester.pumpAndSettle();
-          await tester.tap(editBtn);
-          await tester.pumpAndSettle();
+          // Inline Edit Alarm under Daily Wake-Up Alarm renders zero Repeat section.
+          expect(find.byKey(const Key('inline_edit_alarm_panel')), findsOneWidget);
 
           expect(find.text('Repeat'), findsNothing);
           expect(
