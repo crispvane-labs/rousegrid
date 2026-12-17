@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../interop/preset_markdown_codec.dart';
 import '../../search/boolean_query_engine.dart';
+import '../../shortcuts/shortcut_key_capture_dialog.dart';
+import '../../shortcuts/shortcut_keys_model.dart';
 import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import '../preset_message/preset_message_controller.dart';
@@ -57,6 +59,7 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
   final Set<String> _expandedHowToGuides = <String>{};
   final Set<String> _expandedOperatorCategories = <String>{};
   String? _portabilityStatusMessage;
+  String? _shortcutStatusMessage;
 
   static const List<MapEntry<String, String>> _quickOperatorChips = [
     MapEntry('AND', ' AND '),
@@ -1192,6 +1195,245 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                   ),
                 ],
                 if (i < catsToShow.length - 1) const SizedBox(height: 8),
+              ],
+            ],
+          ),
+        );
+
+      case RousegridSettingsSectionKind.shortcutKeys:
+        final bindings = ctrl.shortcutBindings;
+        final actions = RousegridShortcutAction.alphabetical;
+        return _SettingsSectionCard(
+          cardKey: Key('settings_section_card_${section.id}'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildBodyText(
+                theme,
+                'Vanilla default: no shortcut keys are assigned on first '
+                'startup. Tap Assign or Change next to any element below '
+                '(listed alphabetically) to configure your own keyboard '
+                'shortcut keys.',
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${bindings.assignedCount} / ${actions.length} assigned',
+                      key: const Key('settings_shortcut_assigned_count_text'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton.icon(
+                      key: const Key('settings_reset_all_shortcuts_button'),
+                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                        isLight: isLight,
+                        isTapped: ctrl.isButtonTapped(
+                          'settings_reset_all_shortcuts_button',
+                        ),
+                      ),
+                      onPressed: isRinging || bindings.isEmpty
+                          ? null
+                          : () async {
+                              ctrl.markButtonTapped(
+                                'settings_reset_all_shortcuts_button',
+                              );
+                              await ctrl.resetAllShortcutBindings();
+                              if (mounted) {
+                                setState(() {
+                                  _shortcutStatusMessage =
+                                      'Reset all shortcut keys to Unassigned.';
+                                });
+                              }
+                            },
+                      icon: const Icon(Icons.restart_alt, size: 18),
+                      label: const Text('Reset All'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_shortcutStatusMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _shortcutStatusMessage!,
+                  key: const Key('settings_shortcut_status_text'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              for (int i = 0; i < actions.length; i++) ...[
+                Builder(
+                  builder: (rowContext) {
+                    final action = actions[i];
+                    final assigned = bindings.bindingFor(action);
+                    final assignBtnId = 'shortcut_assign_button_${action.id}';
+                    final clearBtnId = 'shortcut_clear_button_${action.id}';
+                    return Padding(
+                      key: Key('settings_shortcut_row_${action.id}'),
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  action.label,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                key: Key('shortcut_badge_${action.id}'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: assigned != null
+                                      ? colorScheme.onSurface
+                                      : colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: colorScheme.outline,
+                                    width: 1.0,
+                                  ),
+                                ),
+                                child: Text(
+                                  assigned?.displayLabel ?? 'Unassigned',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: assigned != null
+                                        ? colorScheme.surface
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: OutlinedButton(
+                                  key: Key(assignBtnId),
+                                  style:
+                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                        isLight: isLight,
+                                        isTapped: ctrl.isButtonTapped(
+                                          assignBtnId,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
+                                        ),
+                                      ),
+                                  onPressed: isRinging
+                                      ? null
+                                      : () async {
+                                          ctrl.markButtonTapped(assignBtnId);
+                                          RousegridKeyboardDismiss.hide(
+                                            context,
+                                          );
+                                          final result =
+                                              await showShortcutKeyCaptureDialog(
+                                                context: context,
+                                                action: action,
+                                                allBindings:
+                                                    ctrl.shortcutBindings,
+                                              );
+                                          if (result == null || !mounted) {
+                                            return;
+                                          }
+                                          if (result.cleared) {
+                                            await ctrl.clearShortcutBinding(
+                                              action,
+                                            );
+                                            if (mounted) {
+                                              setState(() {
+                                                _shortcutStatusMessage =
+                                                    'Cleared shortcut for "${action.label}".';
+                                              });
+                                            }
+                                          } else if (result.binding != null) {
+                                            final conflict = await ctrl
+                                                .setShortcutBinding(
+                                                  action,
+                                                  result.binding!,
+                                                );
+                                            if (mounted) {
+                                              setState(() {
+                                                _shortcutStatusMessage =
+                                                    conflict != null
+                                                    ? 'Assigned ${result.binding!.displayLabel} to "${action.label}" (reassigned from "${conflict.label}").'
+                                                    : 'Assigned ${result.binding!.displayLabel} to "${action.label}".';
+                                              });
+                                            }
+                                          }
+                                        },
+                                  child: Text(
+                                    assigned == null ? 'Assign' : 'Change',
+                                  ),
+                                ),
+                              ),
+                              if (assigned != null)
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: OutlinedButton(
+                                    key: Key(clearBtnId),
+                                    style:
+                                        RousegridMonochromeTheme.tappedAwareButtonStyle(
+                                          isLight: isLight,
+                                          isTapped: ctrl.isButtonTapped(
+                                            clearBtnId,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                    onPressed: isRinging
+                                        ? null
+                                        : () async {
+                                            ctrl.markButtonTapped(clearBtnId);
+                                            await ctrl.clearShortcutBinding(
+                                              action,
+                                            );
+                                            if (mounted) {
+                                              setState(() {
+                                                _shortcutStatusMessage =
+                                                    'Cleared shortcut for "${action.label}".';
+                                              });
+                                            }
+                                          },
+                                    child: const Text('Clear'),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                if (i < actions.length - 1) const Divider(height: 1),
               ],
             ],
           ),

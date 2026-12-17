@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../alarm/alarm_output_mode.dart';
@@ -7,8 +8,10 @@ import '../../alarm/alarm_schedule_coordinator.dart';
 import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
+import '../../shortcuts/shortcut_keys_model.dart';
 import '../calendar_alarm/edit_calendar_event_sheet.dart';
 import '../settings/rousegrid_settings_screen.dart';
+import '../time_limit/max_time_limit_number_pad_dialog.dart';
 import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import 'preset_message_controller.dart';
@@ -33,6 +36,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     with WidgetsBindingObserver {
   late final FocusNode _stopAlarmFocusNode;
   final GlobalKey _inlineEditAlarmKey = GlobalKey();
+  late final RousegridInlineEditAlarmCommandBus _editAlarmCommandBus;
   late final AlarmSequencerController _alarmController;
   late final bool _ownsAlarmController;
   late final AlarmScheduleCoordinator _scheduleCoordinator;
@@ -44,6 +48,8 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _stopAlarmFocusNode = FocusNode(debugLabel: 'stop_alarm_button');
+    _editAlarmCommandBus = RousegridInlineEditAlarmCommandBus();
+    HardwareKeyboard.instance.addHandler(_handleHardwareKeyEvent);
     if (widget.alarmController != null) {
       _alarmController = widget.alarmController!;
       _ownsAlarmController = false;
@@ -116,8 +122,110 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     if (_ownsAlarmController) {
       _alarmController.dispose();
     }
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKeyEvent);
+    _editAlarmCommandBus.dispose();
     _stopAlarmFocusNode.dispose();
     super.dispose();
+  }
+
+  bool _handleHardwareKeyEvent(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+
+    final bindings = widget.controller.shortcutBindings;
+    if (bindings.isEmpty) return false;
+
+    final primaryFocus = FocusManager.instance.primaryFocus;
+    final isEditingText =
+        primaryFocus?.context?.widget is EditableText ||
+        (primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() !=
+            null);
+
+    final hw = HardwareKeyboard.instance;
+    final matched = bindings.matchKeyEvent(
+      event,
+      isControlPressed: hw.isControlPressed,
+      isMetaPressed: hw.isMetaPressed,
+      isAltPressed: hw.isAltPressed,
+      isShiftPressed: hw.isShiftPressed,
+      isEditingText: isEditingText,
+    );
+    if (matched == null) return false;
+
+    _executeShortcutAction(matched);
+    return true;
+  }
+
+  void _executeShortcutAction(RousegridShortcutAction action) {
+    final ctrl = widget.controller;
+    if (action == RousegridShortcutAction.stopRingingAlarm) {
+      if (_alarmController.isRinging) {
+        _alarmController.stopAlarm();
+      }
+      return;
+    }
+    if (_alarmController.isRinging) return;
+
+    switch (action) {
+      case RousegridShortcutAction.openSettings:
+        ctrl.markButtonTapped('menu_bar_settings_button');
+        RousegridKeyboardDismiss.hide(context);
+        unawaited(
+          openRousegridSettingsScreen(
+            context: context,
+            controller: ctrl,
+            isAlarmRingingGetter: () => _alarmController.isRinging,
+            onRequestClearLocalData: (settingsContext) =>
+                _confirmAndClearLocalData(dialogHostContext: settingsContext),
+          ),
+        );
+        return;
+      case RousegridShortcutAction.openTimeZoneSyncDialog:
+        unawaited(_showRegionTimeZoneDstSyncDialog());
+        return;
+      case RousegridShortcutAction.openMaxAlertTimeLimit:
+        unawaited(() async {
+          final chosen = await showMaxTimeLimitNumberPadDialog(
+            context: context,
+            initialMinutes: ctrl.maxAlertMinutes,
+          );
+          if (chosen != null) {
+            await ctrl.setMaxAlertMinutes(chosen);
+          }
+        }());
+        return;
+      case RousegridShortcutAction.syncMarkdownNow:
+        unawaited(ctrl.syncMarkdownPresetNow(triggeredByUserTap: true));
+        return;
+      case RousegridShortcutAction.toggleLightDarkMode:
+        final next = ctrl.themeModeName == 'dark' ? 'light' : 'dark';
+        unawaited(ctrl.setThemeModeName(next));
+        return;
+      case RousegridShortcutAction.stopRingingAlarm:
+        return;
+      case RousegridShortcutAction.addArchivedPreset:
+      case RousegridShortcutAction.toggleArchivedPresets:
+      case RousegridShortcutAction.selectAlertNoAlert:
+      case RousegridShortcutAction.selectAlertAudibleOnly:
+      case RousegridShortcutAction.selectAlertAudibleAndVibration:
+      case RousegridShortcutAction.selectAlertVibrationOnly:
+      case RousegridShortcutAction.deleteAlarm:
+      case RousegridShortcutAction.focusAlarmTitle:
+      case RousegridShortcutAction.openRegionTimeZone:
+      case RousegridShortcutAction.saveAlarm:
+      case RousegridShortcutAction.openStartDatePicker:
+      case RousegridShortcutAction.openStartTimePicker:
+      case RousegridShortcutAction.addPresetMessage:
+      case RousegridShortcutAction.clearPresetText:
+      case RousegridShortcutAction.focusPresetMessage:
+      case RousegridShortcutAction.saveActivePreset:
+      case RousegridShortcutAction.focusPresetSearch:
+      case RousegridShortcutAction.setActivePreset:
+      case RousegridShortcutAction.toggleSearchOperators:
+        _editAlarmCommandBus.dispatch(action);
+        return;
+    }
   }
 
   Future<void> _confirmAndClearLocalData({
@@ -868,6 +976,7 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                               key: _inlineEditAlarmKey,
                               presetController: ctrl,
                               isRinging: alarm.isRinging,
+                              commandBus: _editAlarmCommandBus,
                             ),
                           ],
                         ],

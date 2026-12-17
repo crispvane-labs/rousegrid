@@ -14,6 +14,7 @@ enum RousegridSettingsSectionKind {
   regionTimeZoneAndDaylightSavingSync,
   reportAConcern,
   searchOperatorAndCommandReference,
+  shortcutKeys,
   zeroPiiLocalFirstPrivacy,
 }
 
@@ -361,6 +362,27 @@ class RousegridSettingsCatalog {
           'lang',
         ],
         body: referenceJoined,
+      ),
+      const RousegridSettingsSectionEntry(
+        kind: RousegridSettingsSectionKind.shortcutKeys,
+        id: 'shortcut_keys',
+        title: 'Shortcut Keys',
+        section: 'shortcuts',
+        tags: [
+          'shortcut',
+          'shortcuts',
+          'hotkey',
+          'hotkeys',
+          'keyboard',
+          'keybinding',
+          'keybindings',
+          'assign',
+          'unassigned',
+        ],
+        body:
+            'Assign, change, or clear keyboard shortcut keys for every '
+            'element and function in Rousegrid (sorted alphabetically). '
+            'Vanilla default on first startup: no shortcut keys are assigned.',
       ),
       const RousegridSettingsSectionEntry(
         kind: RousegridSettingsSectionKind.zeroPiiLocalFirstPrivacy,

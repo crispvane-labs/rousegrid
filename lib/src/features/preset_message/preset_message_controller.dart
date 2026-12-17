@@ -11,6 +11,7 @@ import '../../alarm/focus_dnd_status.dart';
 import '../../interop/preset_markdown_codec.dart';
 import '../../interop/rousegrid_portability_codec.dart';
 import '../../search/boolean_query_engine.dart';
+import '../../shortcuts/shortcut_keys_model.dart';
 import '../../voice/language_detector.dart';
 import '../../voice/preset_message_model.dart';
 import '../../voice/voice_bridge.dart';
@@ -57,6 +58,7 @@ class PresetMessageController extends ChangeNotifier {
       'rousegrid.alarm_output_mode.v1';
   static const String _dailyScheduleStorageKey =
       'rousegrid.daily_schedule.v1';
+  static const String _shortcutKeysStorageKey = 'rousegrid.shortcut_keys.v1';
 
   static const String _envGeminiApiKey = String.fromEnvironment(
     'GEMINI_API_KEY',
@@ -102,6 +104,8 @@ class PresetMessageController extends ChangeNotifier {
   DeviceTimeZoneInfo _deviceTimeZoneInfo = DeviceTimeZoneInfo.fromSystemClock();
   FocusDndStatus _focusDndStatus = const FocusDndStatus(isActive: false);
   MarkdownSyncStatus _markdownSyncStatus = const MarkdownSyncStatus();
+  RousegridShortcutBindings _shortcutBindings =
+      const RousegridShortcutBindings.empty();
   bool _isMarkdownSyncNowTapped = false;
   final Set<String> _tappedButtonIds = <String>{};
   final Map<String, String> _tappedExclusiveGroupButtons = <String, String>{};
@@ -117,6 +121,7 @@ class PresetMessageController extends ChangeNotifier {
   bool get isAtMaxPresetMessages =>
       _draftEntries.length >= PresetMessageModel.maxPresetMessages;
   bool get isMarkdownSyncNowTapped => _isMarkdownSyncNowTapped;
+  RousegridShortcutBindings get shortcutBindings => _shortcutBindings;
   bool isButtonTapped(String buttonId) => _tappedButtonIds.contains(buttonId);
 
   /// Marks [buttonId] as tapped so it renders in its dynamic inverted
@@ -316,6 +321,14 @@ class PresetMessageController extends ChangeNotifier {
         _alarmOutputModeStorageKey,
       );
       final storedSchedule = await _bridge.loadString(_dailyScheduleStorageKey);
+      final storedShortcuts = await _bridge.loadString(_shortcutKeysStorageKey);
+
+      if (!_mutatedBeforeInit.contains('shortcuts') &&
+          storedShortcuts != null) {
+        _shortcutBindings = RousegridShortcutBindings.fromJsonString(
+          storedShortcuts,
+        );
+      }
 
       if (!_mutatedBeforeInit.contains('limit') && storedLimit != null) {
         final limitValidation = AlertTimeLimitModel.validateDigits(storedLimit);
@@ -1593,10 +1606,59 @@ class PresetMessageController extends ChangeNotifier {
     _isMarkdownSyncNowTapped = false;
     _tappedButtonIds.clear();
     _tappedExclusiveGroupButtons.clear();
+    _shortcutBindings = const RousegridShortcutBindings.empty();
+    try {
+      await _bridge.saveString(_shortcutKeysStorageKey, '');
+    } catch (_) {}
     _statusIsWarning = false;
     _statusBanner =
         'Cleared cached neural audio, stored API key, and local alarm settings.';
     notifyListeners();
+  }
+
+  /// Assigns [binding] to [action], clearing any prior conflicting binding on
+  /// another action and persisting locally. Returns the previously conflicting
+  /// action if one was reassigned, or `null` otherwise.
+  Future<RousegridShortcutAction?> setShortcutBinding(
+    RousegridShortcutAction action,
+    ShortcutKeyBinding binding,
+  ) async {
+    _mutatedBeforeInit.add('shortcuts');
+    final conflict = _shortcutBindings.findConflict(binding, excluding: action);
+    _shortcutBindings = _shortcutBindings.assign(action, binding);
+    notifyListeners();
+    try {
+      await _bridge.saveString(
+        _shortcutKeysStorageKey,
+        _shortcutBindings.toJsonString(),
+      );
+    } catch (_) {}
+    return conflict;
+  }
+
+  /// Removes any assigned shortcut key from [action] (returning it to
+  /// Unassigned) and persists locally.
+  Future<void> clearShortcutBinding(RousegridShortcutAction action) async {
+    _mutatedBeforeInit.add('shortcuts');
+    _shortcutBindings = _shortcutBindings.clear(action);
+    notifyListeners();
+    try {
+      await _bridge.saveString(
+        _shortcutKeysStorageKey,
+        _shortcutBindings.toJsonString(),
+      );
+    } catch (_) {}
+  }
+
+  /// Resets all shortcut keys back to the vanilla default (zero shortcuts
+  /// assigned) and persists locally.
+  Future<void> resetAllShortcutBindings() async {
+    _mutatedBeforeInit.add('shortcuts');
+    _shortcutBindings = const RousegridShortcutBindings.empty();
+    notifyListeners();
+    try {
+      await _bridge.saveString(_shortcutKeysStorageKey, '');
+    } catch (_) {}
   }
 
   /// Validates and saves all preset messages locally (and pre-synthesizes cached

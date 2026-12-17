@@ -34,6 +34,7 @@ void main() {
             'Region, Time Zone & Daylight Saving Sync',
             'Report a Concern',
             'Search Operator & Command Reference',
+            'Shortcut Keys',
             'Zero-PII Local-First Privacy',
           ]),
         );

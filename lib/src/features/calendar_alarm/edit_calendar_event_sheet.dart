@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../alarm/daily_alarm_schedule_model.dart';
 import '../../alarm/device_timezone_info.dart';
+import '../../shortcuts/shortcut_keys_model.dart';
 import '../../theme/keyboard_dismiss_helper.dart';
 import '../../theme/rousegrid_monochrome_theme.dart';
 import '../../voice/language_detector.dart';
@@ -83,6 +84,23 @@ Future<CalendarEventAlarmEditResult?> showDiemleafEditCalendarEventSheet({
   );
 }
 
+/// Lightweight command bus allowing homescreen keyboard shortcuts to invoke
+/// actions inside [DiemleafInlineEditAlarmPanel].
+class RousegridInlineEditAlarmCommandBus extends ChangeNotifier {
+  RousegridShortcutAction? _pendingAction;
+
+  RousegridShortcutAction? takePendingAction() {
+    final next = _pendingAction;
+    _pendingAction = null;
+    return next;
+  }
+
+  void dispatch(RousegridShortcutAction action) {
+    _pendingAction = action;
+    notifyListeners();
+  }
+}
+
 /// Inline homescreen 'Edit Alarm' editor integrated directly under
 /// 'Daily Wake-Up Alarm' (Batch 6 Item 16/17).
 class DiemleafInlineEditAlarmPanel extends StatelessWidget {
@@ -90,10 +108,12 @@ class DiemleafInlineEditAlarmPanel extends StatelessWidget {
     super.key,
     required this.presetController,
     required this.isRinging,
+    this.commandBus,
   });
 
   final PresetMessageController presetController;
   final bool isRinging;
+  final RousegridInlineEditAlarmCommandBus? commandBus;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +131,7 @@ class DiemleafInlineEditAlarmPanel extends StatelessWidget {
           initialAlertChoice: initialChoice,
           deviceTimeZoneInfo: presetController.deviceTimeZoneInfo,
           isEmbedded: true,
+          commandBus: commandBus,
         ),
       ),
     );
@@ -124,6 +145,7 @@ class _DiemleafCalendarEventEditorSheet extends StatefulWidget {
     required this.initialAlertChoice,
     required this.deviceTimeZoneInfo,
     this.isEmbedded = false,
+    this.commandBus,
   });
 
   final PresetMessageController presetController;
@@ -131,6 +153,7 @@ class _DiemleafCalendarEventEditorSheet extends StatefulWidget {
   final DiemleafAlarmAlertChoice initialAlertChoice;
   final DeviceTimeZoneInfo deviceTimeZoneInfo;
   final bool isEmbedded;
+  final RousegridInlineEditAlarmCommandBus? commandBus;
 
   @override
   State<_DiemleafCalendarEventEditorSheet> createState() =>
@@ -140,6 +163,8 @@ class _DiemleafCalendarEventEditorSheet extends StatefulWidget {
 class _DiemleafCalendarEventEditorSheetState
     extends State<_DiemleafCalendarEventEditorSheet> {
   late final TextEditingController _titleController;
+  late final FocusNode _titleFocusNode;
+  late final FocusNode _presetSearchFocusNode;
   late DateTime _startDate;
   late TimeOfDay _startTime;
   String? _selectedZoneId;
@@ -197,6 +222,10 @@ class _DiemleafCalendarEventEditorSheetState
     final today = DateTime(now.year, now.month, now.day);
 
     _titleController = TextEditingController(text: s.effectiveTitle);
+    _titleFocusNode = FocusNode(debugLabel: 'calendar_event_title_focus');
+    _presetSearchFocusNode = FocusNode(
+      debugLabel: 'preset_messages_search_focus',
+    );
     _startDate = DailyAlarmSchedule.parseIsoDate(s.startDateIso) ?? today;
     _startTime = TimeOfDay(hour: s.hour, minute: s.minute);
     _selectedZoneId = s.zoneId;
@@ -210,6 +239,151 @@ class _DiemleafCalendarEventEditorSheetState
     );
     _syncEntryControllers();
     widget.presetController.addListener(_syncFromPresetController);
+    widget.commandBus?.addListener(_handleShortcutBusCommand);
+  }
+
+  Future<void> _handleShortcutBusCommand() async {
+    final action = widget.commandBus?.takePendingAction();
+    if (action == null || !mounted) return;
+    final ctrl = widget.presetController;
+    final activeIdx = ctrl.activePresetIndex;
+    switch (action) {
+      case RousegridShortcutAction.focusAlarmTitle:
+        _titleFocusNode.requestFocus();
+        return;
+      case RousegridShortcutAction.openStartDatePicker:
+        _markSheetButtonTapped(
+          'calendar_event_start_date_button',
+          exclusiveGroup: 'start_date_time',
+        );
+        RousegridKeyboardDismiss.hide(context);
+        final picked = await showDiemleafDatePickerDialog(
+          context: context,
+          initialDate: _startDate,
+        );
+        if (picked != null && mounted) {
+          setState(() => _startDate = picked);
+        }
+        return;
+      case RousegridShortcutAction.openStartTimePicker:
+        _markSheetButtonTapped(
+          'calendar_event_start_time_button',
+          exclusiveGroup: 'start_date_time',
+        );
+        RousegridKeyboardDismiss.hide(context);
+        final picked = await showDiemleafSetTimeDialog(
+          context: context,
+          initialTime: _startTime,
+        );
+        if (picked != null && mounted) {
+          setState(() => _startTime = picked);
+        }
+        return;
+      case RousegridShortcutAction.openRegionTimeZone:
+        _markSheetButtonTapped('calendar_event_timezone_button');
+        await _openZonePickerDialog();
+        return;
+      case RousegridShortcutAction.selectAlertNoAlert:
+        setState(() => _alertChoice = DiemleafAlarmAlertChoice.noAlert);
+        return;
+      case RousegridShortcutAction.selectAlertAudibleOnly:
+        setState(() => _alertChoice = DiemleafAlarmAlertChoice.notifyWithAlarm);
+        return;
+      case RousegridShortcutAction.selectAlertAudibleAndVibration:
+        setState(
+          () => _alertChoice =
+              DiemleafAlarmAlertChoice.notifyWithAlarmAndVibration,
+        );
+        return;
+      case RousegridShortcutAction.selectAlertVibrationOnly:
+        setState(
+          () => _alertChoice = DiemleafAlarmAlertChoice.notifyNoAlarm,
+        );
+        return;
+      case RousegridShortcutAction.focusPresetSearch:
+        _presetSearchFocusNode.requestFocus();
+        return;
+      case RousegridShortcutAction.toggleSearchOperators:
+        setState(() {
+          _showPresetSearchOperators = !_showPresetSearchOperators;
+        });
+        return;
+      case RousegridShortcutAction.focusPresetMessage:
+        if (activeIdx >= 0 && activeIdx < ctrl.draftEntries.length) {
+          _entryFocusNodes[ctrl.draftEntries[activeIdx].id]?.requestFocus();
+        }
+        return;
+      case RousegridShortcutAction.setActivePreset:
+        _markSheetButtonTapped(
+          'set_active_preset_button_$activeIdx',
+          exclusiveGroup: 'primary_preset_actions',
+        );
+        await ctrl.setActivePresetAt(activeIdx);
+        return;
+      case RousegridShortcutAction.clearPresetText:
+        _markSheetButtonTapped(
+          'clear_preset_text_button_$activeIdx',
+          exclusiveGroup: 'primary_preset_actions',
+        );
+        ctrl.updateDraftMessageAt(activeIdx, '');
+        return;
+      case RousegridShortcutAction.saveActivePreset:
+        _markSheetButtonTapped(
+          'save_preset_entry_button_$activeIdx',
+          exclusiveGroup: 'primary_preset_actions',
+        );
+        await ctrl.savePresetEntryAt(activeIdx);
+        return;
+      case RousegridShortcutAction.addPresetMessage:
+        if (!ctrl.isAtMaxPresetMessages) {
+          _markSheetButtonTapped(
+            'add_preset_message_button_$activeIdx',
+            exclusiveGroup: 'primary_preset_actions',
+          );
+          final newId = ctrl.addPresetMessageAfter(activeIdx);
+          if (newId != null && mounted) {
+            setState(() => _archivedPresetsExpanded = true);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _entryFocusNodes[newId]?.requestFocus();
+            });
+          }
+        }
+        return;
+      case RousegridShortcutAction.toggleArchivedPresets:
+        setState(() {
+          _archivedPresetsExpanded = !_archivedPresetsExpanded;
+        });
+        return;
+      case RousegridShortcutAction.addArchivedPreset:
+        if (!ctrl.isAtMaxPresetMessages) {
+          _markSheetButtonTapped(
+            'archived_presets_top_add_button',
+            exclusiveGroup: 'archived_preset_actions',
+          );
+          final newId = ctrl.addArchivedPresetAtTop();
+          if (newId != null && mounted) {
+            setState(() => _archivedPresetsExpanded = true);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _entryFocusNodes[newId]?.requestFocus();
+            });
+          }
+        }
+        return;
+      case RousegridShortcutAction.saveAlarm:
+        _markSheetButtonTapped('calendar_event_save_button');
+        await _handleSave();
+        return;
+      case RousegridShortcutAction.deleteAlarm:
+        await ctrl.deleteCalendarEventAlarmConfig();
+        return;
+      case RousegridShortcutAction.openSettings:
+      case RousegridShortcutAction.openTimeZoneSyncDialog:
+      case RousegridShortcutAction.stopRingingAlarm:
+      case RousegridShortcutAction.openMaxAlertTimeLimit:
+      case RousegridShortcutAction.syncMarkdownNow:
+      case RousegridShortcutAction.toggleLightDarkMode:
+        return;
+    }
   }
 
   void _syncEntryControllers() {
@@ -302,7 +476,10 @@ class _DiemleafCalendarEventEditorSheetState
 
   @override
   void dispose() {
+    widget.commandBus?.removeListener(_handleShortcutBusCommand);
     widget.presetController.removeListener(_syncFromPresetController);
+    _titleFocusNode.dispose();
+    _presetSearchFocusNode.dispose();
     _presetSearchController.dispose();
     for (final c in _entryControllers.values) {
       c.dispose();
@@ -597,6 +774,7 @@ class _DiemleafCalendarEventEditorSheetState
             TextField(
               key: const Key('calendar_event_title_textfield'),
               controller: _titleController,
+              focusNode: _titleFocusNode,
               onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
               onChanged: (_) {
                 if (_errorMessage != null) {
@@ -974,6 +1152,7 @@ class _DiemleafCalendarEventEditorSheetState
         TextField(
           key: const Key('preset_messages_search_textfield'),
           controller: _presetSearchController,
+          focusNode: _presetSearchFocusNode,
           onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
           onChanged: ctrl.setPresetSearchQuery,
           decoration: InputDecoration(
