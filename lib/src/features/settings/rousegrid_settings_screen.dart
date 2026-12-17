@@ -49,6 +49,7 @@ class RousegridSettingsScreen extends StatefulWidget {
 
 class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
   late final TextEditingController _searchController;
+  late final TextEditingController _apiKeyTextController;
   String _settingsQuery = '';
   bool _searchSettingsExpanded = false;
   bool _showOperatorChips = false;
@@ -73,11 +74,23 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
   void initState() {
     super.initState();
     _searchController = TextEditingController();
+    _apiKeyTextController = TextEditingController(
+      text: widget.controller.userApiKey,
+    );
+    widget.controller.addListener(_syncApiKeyFromController);
+  }
+
+  void _syncApiKeyFromController() {
+    if (_apiKeyTextController.text != widget.controller.userApiKey) {
+      _apiKeyTextController.text = widget.controller.userApiKey;
+    }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncApiKeyFromController);
     _searchController.dispose();
+    _apiKeyTextController.dispose();
     super.dispose();
   }
 
@@ -905,6 +918,91 @@ class _RousegridSettingsScreenState extends State<RousegridSettingsScreen> {
                   ),
                 ),
               ],
+            ],
+          ),
+        );
+
+      case RousegridSettingsSectionKind.optionalStudioNeuralVoicePreCache:
+        return _SettingsSectionCard(
+          cardKey: Key('settings_section_card_${section.id}'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildBodyText(
+                theme,
+                '100% offline by default. Enable only if you wish to pre-cache '
+                'custom text with your own free-tier Gemini TTS API key.',
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                key: const Key('cloud_neural_consent_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Explicit Consent for Neural Voice Pre-Synthesis',
+                ),
+                subtitle: const Text(
+                  'AI disclosure: When enabled, custom reminder text you '
+                  'save is sent directly to Google Gemini TTS using your '
+                  'key to cache a local 24 kHz Kore female WAV file for '
+                  'offline alarm playback.',
+                ),
+                value: ctrl.cloudNeuralOptIn,
+                onChanged: isRinging
+                    ? null
+                    : (enabled) {
+                        if (!enabled) {
+                          RousegridKeyboardDismiss.hide(context);
+                        }
+                        ctrl.setCloudNeuralOptIn(enabled);
+                      },
+              ),
+              if (ctrl.cloudNeuralOptIn) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('user_api_key_textfield'),
+                  controller: _apiKeyTextController,
+                  enabled: !isRinging,
+                  obscureText: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.done,
+                  onTapOutside: RousegridKeyboardDismiss.onTextFieldTapOutside,
+                  onEditingComplete: () =>
+                      RousegridKeyboardDismiss.hide(context),
+                  onChanged: ctrl.updateUserApiKeyDebounced,
+                  decoration: const InputDecoration(
+                    labelText:
+                        'Your Gemini Free-Tier API Key (stored in device Keychain/Keystore)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: OutlinedButton.icon(
+                    key: const Key('clear_cached_audio_inline_button'),
+                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
+                      isLight: isLight,
+                      isTapped: ctrl.isButtonTapped(
+                        'clear_cached_audio_inline_button',
+                      ),
+                    ),
+                    onPressed: isRinging
+                        ? null
+                        : () {
+                            ctrl.markButtonTapped(
+                              'clear_cached_audio_inline_button',
+                            );
+                            widget.onRequestClearLocalData(context);
+                          },
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                    label: const Text('Clear Cached Audio & Reset Local Data'),
+                  ),
+                ),
+              ),
             ],
           ),
         );

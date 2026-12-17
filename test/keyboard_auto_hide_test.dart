@@ -50,12 +50,37 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          // 1. Homescreen: expand optional Studio Neural Pre-Cache, enable consent, focus API key TextField.
-          final neuralTile = find.byKey(
-            const Key('studio_neural_expansion_tile'),
+          // 1. Batch 6 Item 15/17: Optional Studio Neural Voice Pre-Cache is migrated from homescreen to Settings.
+          expect(
+            find.byKey(const Key('studio_neural_expansion_tile')),
+            findsNothing,
           );
-          await tester.ensureVisible(neuralTile);
-          await tester.tap(neuralTile);
+          expect(
+            find.text(
+              'Optional: Custom Text Studio Neural Voice (Kore) Pre-Cache',
+            ),
+            findsNothing,
+          );
+
+          await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
+          await tester.pumpAndSettle();
+
+          final settingsScrollable = find.descendant(
+            of: find.byKey(const Key('rousegrid_unified_settings_screen')),
+            matching: find.byType(Scrollable),
+          );
+          final neuralSectionBtn = find.byKey(
+            const Key(
+              'settings_section_button_optional_studio_neural_voice_pre_cache',
+            ),
+          );
+          await tester.scrollUntilVisible(
+            neuralSectionBtn,
+            150,
+            scrollable: settingsScrollable,
+          );
+          await tester.ensureVisible(neuralSectionBtn);
+          await tester.tap(neuralSectionBtn);
           await tester.pumpAndSettle();
 
           final consentSwitch = find.byKey(
@@ -71,33 +96,19 @@ void main() {
           await tester.pumpAndSettle();
           expect(hasFocusedEditableText(), isTrue);
 
-          // Tap outside on the homescreen -> keyboard hides immediately!
+          // Collapse the Settings section -> keyboard hides immediately!
           textInputMethods.clear();
-          final homescreenHeader = find.byKey(
-            const Key('wakeup_header_helper_text'),
-          );
-          await tester.ensureVisible(homescreenHeader);
-          await tester.tap(homescreenHeader);
+          await tester.ensureVisible(neuralSectionBtn);
+          await tester.tap(neuralSectionBtn);
           await tester.pumpAndSettle();
-
           expect(hasFocusedEditableText(), isFalse);
           expect(textInputMethods, contains('TextInput.hide'));
 
-          // Re-focus API key field and collapse the expansion tile -> keyboard hides immediately!
-          await tester.ensureVisible(apiKeyField);
-          await tester.tap(apiKeyField);
-          await tester.pumpAndSettle();
-          expect(hasFocusedEditableText(), isTrue);
-
-          textInputMethods.clear();
+          // Close Settings back to homescreen.
           await tester.tap(
-            find.text(
-              'Optional: Custom Text Studio Neural Voice (Kore) Pre-Cache',
-            ),
+            find.byKey(const Key('close_settings_screen_button')),
           );
           await tester.pumpAndSettle();
-          expect(hasFocusedEditableText(), isFalse);
-          expect(textInputMethods, contains('TextInput.hide'));
 
           // 2. Edit Alarm: focus Preset Spoken Reminder Message textbox, tap non-text header -> auto-hides;
           //    focus again and close Edit Alarm back to homescreen -> keyboard hides on homescreen!

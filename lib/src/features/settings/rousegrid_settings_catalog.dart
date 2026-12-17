@@ -9,6 +9,7 @@ enum RousegridSettingsSectionKind {
   markdownNotesFolderAndLiveSync,
   maxAlertTimeLimit,
   offlineDataPortability,
+  optionalStudioNeuralVoicePreCache,
   privacyAndSecurity,
   regionTimeZoneAndDaylightSavingSync,
   reportAConcern,
@@ -254,6 +255,30 @@ class RousegridSettingsCatalog {
             'calendar schedules, max alert time limit, and output mode to a '
             'portable UTF-8 JSON backup file (or import a JSON backup or '
             'Markdown reminder file) 100% offline with zero API keys or PII.',
+      ),
+      const RousegridSettingsSectionEntry(
+        kind: RousegridSettingsSectionKind.optionalStudioNeuralVoicePreCache,
+        id: 'optional_studio_neural_voice_pre_cache',
+        title: 'Optional: Custom Text Studio Neural Voice (Kore) Pre-Cache',
+        section: 'neural',
+        tags: [
+          'optional',
+          'neural',
+          'kore',
+          'voice',
+          'pre-cache',
+          'gemini',
+          'tts',
+          'api',
+          'key',
+          'consent',
+          'offline',
+        ],
+        body:
+            '100% offline by default. Enable only if you wish to pre-cache '
+            'custom text with your own free-tier Gemini TTS API key stored '
+            'in Apple Keychain or Android Keystore, or clear cached audio '
+            'and reset local data.',
       ),
       const RousegridSettingsSectionEntry(
         kind: RousegridSettingsSectionKind.privacyAndSecurity,

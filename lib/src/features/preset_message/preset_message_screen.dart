@@ -31,7 +31,6 @@ class PresetMessageScreen extends StatefulWidget {
 
 class _PresetMessageScreenState extends State<PresetMessageScreen>
     with WidgetsBindingObserver {
-  late final TextEditingController _apiKeyTextController;
   late final FocusNode _stopAlarmFocusNode;
   late final AlarmSequencerController _alarmController;
   late final bool _ownsAlarmController;
@@ -44,9 +43,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _stopAlarmFocusNode = FocusNode(debugLabel: 'stop_alarm_button');
-    _apiKeyTextController = TextEditingController(
-      text: widget.controller.userApiKey,
-    );
     if (widget.alarmController != null) {
       _alarmController = widget.alarmController!;
       _ownsAlarmController = false;
@@ -102,9 +98,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
   }
 
   void _syncFromController() {
-    if (_apiKeyTextController.text != widget.controller.userApiKey) {
-      _apiKeyTextController.text = widget.controller.userApiKey;
-    }
     if (mounted) {
       setState(() {});
     }
@@ -123,7 +116,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
       _alarmController.dispose();
     }
     _stopAlarmFocusNode.dispose();
-    _apiKeyTextController.dispose();
     super.dispose();
   }
 
@@ -967,114 +959,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                     ),
                   ],
 
-                  const SizedBox(height: 16),
-
-                  // Optional Apple 5.1.2(i) & EU AI Act Art. 50 Consented Studio Neural Pre-Synthesis
-                  ExpansionTile(
-                    key: const Key('studio_neural_expansion_tile'),
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-                    onExpansionChanged: (expanded) {
-                      if (!expanded) {
-                        RousegridKeyboardDismiss.hide(context);
-                      }
-                    },
-                    title: Text(
-                      'Optional: Custom Text Studio Neural Voice (Kore) Pre-Cache',
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    subtitle: Text(
-                      '100% offline by default. Enable only if you wish to pre-cache '
-                      'custom text with your own free-tier Gemini TTS API key.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SwitchListTile(
-                              key: const Key('cloud_neural_consent_switch'),
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text(
-                                'Explicit Consent for Neural Voice Pre-Synthesis',
-                              ),
-                              subtitle: const Text(
-                                'AI disclosure: When enabled, custom reminder text you '
-                                'save is sent directly to Google Gemini TTS using your '
-                                'key to cache a local 24 kHz Kore female WAV file for '
-                                'offline alarm playback.',
-                              ),
-                              value: ctrl.cloudNeuralOptIn,
-                              onChanged: alarm.isRinging
-                                  ? null
-                                  : (enabled) {
-                                      if (!enabled) {
-                                        RousegridKeyboardDismiss.hide(context);
-                                      }
-                                      ctrl.setCloudNeuralOptIn(enabled);
-                                    },
-                            ),
-                            if (ctrl.cloudNeuralOptIn) ...[
-                              const SizedBox(height: 8),
-                              TextField(
-                                key: const Key('user_api_key_textfield'),
-                                controller: _apiKeyTextController,
-                                enabled: !alarm.isRinging,
-                                obscureText: true,
-                                enableSuggestions: false,
-                                autocorrect: false,
-                                textInputAction: TextInputAction.done,
-                                onTapOutside:
-                                    RousegridKeyboardDismiss.onTextFieldTapOutside,
-                                onEditingComplete: () =>
-                                    RousegridKeyboardDismiss.hide(context),
-                                onChanged: ctrl.updateUserApiKeyDebounced,
-                                decoration: const InputDecoration(
-                                  labelText:
-                                      'Your Gemini Free-Tier API Key (stored in device Keychain/Keystore)',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 12),
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 48,
-                                ),
-                                child: OutlinedButton.icon(
-                                  key: const Key(
-                                    'clear_cached_audio_inline_button',
-                                  ),
-                                  style:
-                                      RousegridMonochromeTheme.tappedAwareButtonStyle(
-                                        isLight: isLight,
-                                        isTapped: ctrl.isButtonTapped(
-                                          'clear_cached_audio_inline_button',
-                                        ),
-                                      ),
-                                  onPressed: alarm.isRinging
-                                      ? null
-                                      : () {
-                                          ctrl.markButtonTapped(
-                                            'clear_cached_audio_inline_button',
-                                          );
-                                          _confirmAndClearLocalData();
-                                        },
-                                  icon: const Icon(Icons.delete_sweep_outlined),
-                                  label: const Text(
-                                    'Clear Cached Audio & Reset Local Data',
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),

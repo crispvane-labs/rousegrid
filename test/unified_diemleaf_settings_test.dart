@@ -29,6 +29,7 @@ void main() {
             'Markdown Notes Folder & Live Sync',
             'Max Alert Time Limit',
             'Offline Data Portability',
+            'Optional: Custom Text Studio Neural Voice (Kore) Pre-Cache',
             'Privacy & Security',
             'Region, Time Zone & Daylight Saving Sync',
             'Report a Concern',
