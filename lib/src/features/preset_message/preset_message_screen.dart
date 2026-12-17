@@ -7,7 +7,6 @@ import '../../alarm/alarm_schedule_coordinator.dart';
 import '../../alarm/alarm_sequencer_controller.dart';
 import '../../alarm/alert_time_limit_model.dart';
 import '../../alarm/daily_alarm_schedule_model.dart';
-import '../../interop/preset_markdown_codec.dart';
 import '../calendar_alarm/edit_calendar_event_sheet.dart';
 import '../settings/rousegrid_settings_screen.dart';
 import '../../theme/keyboard_dismiss_helper.dart';
@@ -219,163 +218,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
         alertChoice: result.alertChoice!,
       );
     }
-  }
-
-  Widget _buildMarkdownNotesLiveSyncCard(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    PresetMessageController ctrl,
-    bool isRinging,
-  ) {
-    final sync = ctrl.markdownSyncStatus;
-    final isLight = theme.brightness == Brightness.light;
-    return Card(
-      key: const Key('markdown_live_sync_card'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colorScheme.outline, width: 1.0),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.folder_outlined, color: colorScheme.onSurface),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Markdown Notes Folder & Live Sync',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Folder: ${sync.activeFolderLabel}',
-              key: const Key('markdown_active_folder_text'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Single-instance file: ${PresetMarkdownCodec.canonicalFileName} '
-              '(${ctrl.savedMessages.length} '
-              '${ctrl.savedMessages.length == 1 ? 'message' : 'messages'})\n'
-              'Bidirectional live sync active '
-              '(${sync.pollIntervalMs} ms / < 1s polling'
-              '${sync.lastPollMicros > 0 ? ' · ${sync.lastPollMicros} µs check' : ''}) '
-              '— saves to your default device Documents folder or user-selected '
-              'Google Drive, OneDrive, Dropbox, or iCloud Drive folder without duplicating.',
-              key: const Key('markdown_sync_details_text'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (sync.warningMessage != null &&
-                sync.warningMessage!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                sync.warningMessage!,
-                key: const Key('markdown_sync_warning_text'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.error,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: OutlinedButton.icon(
-                    key: const Key('markdown_choose_folder_button'),
-                    style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                      isLight: isLight,
-                      isTapped: ctrl.isButtonTapped(
-                        'markdown_choose_folder_button',
-                      ),
-                    ),
-                    onPressed: isRinging
-                        ? null
-                        : () {
-                            ctrl.markButtonTapped(
-                              'markdown_choose_folder_button',
-                            );
-                            ctrl.chooseMarkdownSyncFolder();
-                          },
-                    icon: const Icon(
-                      Icons.drive_folder_upload_outlined,
-                      size: 18,
-                    ),
-                    label: const Text('Choose Folder'),
-                  ),
-                ),
-                if (sync.isCustomFolder)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: OutlinedButton.icon(
-                      key: const Key('markdown_reset_folder_button'),
-                      style: RousegridMonochromeTheme.tappedAwareButtonStyle(
-                        isLight: isLight,
-                        isTapped: ctrl.isButtonTapped(
-                          'markdown_reset_folder_button',
-                        ),
-                      ),
-                      onPressed: isRinging
-                          ? null
-                          : () {
-                              ctrl.markButtonTapped(
-                                'markdown_reset_folder_button',
-                              );
-                              ctrl.resetMarkdownSyncFolderToDefault();
-                            },
-                      icon: const Icon(Icons.restore_outlined, size: 18),
-                      label: const Text('Reset to Local Default'),
-                    ),
-                  ),
-                Semantics(
-                  button: true,
-                  selected: ctrl.isMarkdownSyncNowTapped,
-                  label: 'Sync Now',
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: OutlinedButton.icon(
-                      key: const Key('markdown_sync_now_button'),
-                      style: RousegridMonochromeTheme.markdownSyncNowButtonStyle(
-                        isLight: theme.brightness == Brightness.light,
-                        isTappedActive: ctrl.isMarkdownSyncNowTapped,
-                      ),
-                      onPressed: isRinging
-                          ? null
-                          : () {
-                              ctrl.syncMarkdownPresetNow(
-                                triggeredByUserTap: true,
-                              );
-                            },
-                      icon: const Icon(Icons.sync, size: 18),
-                      label: const Text('Sync Now'),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _showRegionTimeZoneDstSyncDialog() async {
@@ -1124,16 +966,6 @@ class _PresetMessageScreenState extends State<PresetMessageScreen>
                       ),
                     ),
                   ],
-
-                  const SizedBox(height: 16),
-
-                  // Feature 13: Diemleaf 'Markdown Notes Folder & Live Sync'
-                  _buildMarkdownNotesLiveSyncCard(
-                    theme,
-                    colorScheme,
-                    ctrl,
-                    alarm.isRinging,
-                  ),
 
                   const SizedBox(height: 16),
 

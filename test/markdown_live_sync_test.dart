@@ -65,8 +65,34 @@ Stretch shoulders for thirty seconds before entering the kitchen.
         await tester.pumpWidget(RousegridApp(controller: controller));
         await tester.pumpAndSettle();
 
+        // Batch 6 Item 14/17: Markdown Notes Folder & Live Sync is removed from homescreen and lives in Settings.
+        expect(find.byKey(const Key('markdown_live_sync_card')), findsNothing);
+        expect(find.text('Markdown Notes Folder & Live Sync'), findsNothing);
+
+        // Open Settings -> Markdown Notes Folder & Live Sync.
+        await tester.tap(find.byKey(const Key('menu_bar_settings_button')));
+        await tester.pumpAndSettle();
+
+        final settingsScrollable = find.descendant(
+          of: find.byKey(const Key('rousegrid_unified_settings_screen')),
+          matching: find.byType(Scrollable),
+        );
+        final mdSectionBtn = find.byKey(
+          const Key(
+            'settings_section_button_markdown_notes_folder_and_live_sync',
+          ),
+        );
+        await tester.scrollUntilVisible(
+          mdSectionBtn,
+          150,
+          scrollable: settingsScrollable,
+        );
+        await tester.ensureVisible(mdSectionBtn);
+        await tester.tap(mdSectionBtn);
+        await tester.pumpAndSettle();
+
         expect(
-          find.text('Markdown Notes Folder & Live Sync'),
+          find.byKey(const Key('settings_markdown_folder_text')),
           findsOneWidget,
         );
         expect(
@@ -123,7 +149,7 @@ title: Rousegrid_Alarm_Preset_Spoken_Reminder_Message
 ''';
 
         final chooseBtn = find.byKey(
-          const Key('markdown_choose_folder_button'),
+          const Key('settings_markdown_choose_folder_button'),
         );
         await tester.ensureVisible(chooseBtn);
         await tester.tap(chooseBtn);
@@ -162,7 +188,9 @@ title: Rousegrid_Alarm_Preset_Spoken_Reminder_Message
         );
 
         // 4. Reset back to default device Documents folder.
-        final resetBtn = find.byKey(const Key('markdown_reset_folder_button'));
+        final resetBtn = find.byKey(
+          const Key('settings_markdown_reset_folder_button'),
+        );
         await tester.ensureVisible(resetBtn);
         await tester.tap(resetBtn);
         await tester.pumpAndSettle();

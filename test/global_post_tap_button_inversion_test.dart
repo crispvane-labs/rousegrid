@@ -50,52 +50,36 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          // 1. Homescreen button: Sync Now (Arm +1 Min Quick Test removed in Batch 6 Item 10/17)
+          // 1. Homescreen hides Markdown Notes Folder & Live Sync (Batch 6 Item 14/17) and Arm +1 Min Quick Test (Item 10/17).
           expect(
             find.byKey(const Key('quick_arm_next_minute_button')),
             findsNothing,
           );
-          final syncNowFinder = find.byKey(
-            const Key('markdown_sync_now_button'),
-          );
-          await tester.ensureVisible(syncNowFinder);
-          await tester.pumpAndSettle();
-
-          final idleSyncNow = tester.widget<ButtonStyleButton>(syncNowFinder);
           expect(
-            idleSyncNow.style!.backgroundColor!.resolve(const <WidgetState>{}),
-            RousegridMonochromeTheme.pureWhite,
-          );
-          expect(
-            idleSyncNow.style!.foregroundColor!.resolve(const <WidgetState>{}),
-            RousegridMonochromeTheme.pureBlack,
+            find.byKey(const Key('markdown_sync_now_button')),
+            findsNothing,
           );
 
-          await tester.tap(syncNowFinder);
-          await tester.pumpAndSettle();
-          expectInvertedForLightMode(
-            tester.widget<ButtonStyleButton>(syncNowFinder),
-          );
-
-          // Switch to Dark Mode -> dynamically turns white background + black text
-          await ctrl.setThemeModeName('dark');
-          await tester.pumpAndSettle();
-          expectInvertedForDarkMode(
-            tester.widget<ButtonStyleButton>(syncNowFinder),
-          );
-
-          // Switch back to Light Mode -> dynamically turns black background + white text
-          await ctrl.setThemeModeName('light');
-          await tester.pumpAndSettle();
-          expectInvertedForLightMode(
-            tester.widget<ButtonStyleButton>(syncNowFinder),
-          );
-
-          // 2. Open Edit Alarm -> verify Edit Alarm button, search operator ActionChip, Clear Text, Save, and Save Preset Message
+          // 2. Open Edit Alarm -> verify Edit Alarm button, search operator ActionChip, Clear Text, Save
           final editAlarmFinder = find.byKey(
             const Key('pick_wake_up_time_button'),
           );
           await tester.ensureVisible(editAlarmFinder);
+          final idleEditAlarm = tester.widget<ButtonStyleButton>(
+            editAlarmFinder,
+          );
+          expect(
+            idleEditAlarm.style!.backgroundColor!.resolve(
+              const <WidgetState>{},
+            ),
+            RousegridMonochromeTheme.pureWhite,
+          );
+          expect(
+            idleEditAlarm.style!.foregroundColor!.resolve(
+              const <WidgetState>{},
+            ),
+            RousegridMonochromeTheme.pureBlack,
+          );
           await tester.tap(editAlarmFinder);
           await tester.pumpAndSettle();
 

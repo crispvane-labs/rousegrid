@@ -28,95 +28,14 @@ void main() {
           await tester.pumpWidget(RousegridApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          final homescreenSyncBtn = find.byKey(
-            const Key('markdown_sync_now_button'),
-          );
-          await tester.ensureVisible(homescreenSyncBtn);
-          await tester.pumpAndSettle();
-
-          // 1. Idle state before user taps Sync Now in Light Mode:
-          //    White background (#FFFFFF), Black outline (#000000), Black text (#000000).
-          expect(ctrl.isMarkdownSyncNowTapped, isFalse);
-          final ButtonStyleButton idleLightBtn =
-              tester.widget<ButtonStyleButton>(homescreenSyncBtn);
+          // Batch 6 Item 14/17: Homescreen hides Markdown Notes Folder & Live Sync; function remains in Settings.
+          expect(find.byKey(const Key('markdown_live_sync_card')), findsNothing);
           expect(
-            idleLightBtn.style!.backgroundColor!.resolve(const <WidgetState>{}),
-            RousegridMonochromeTheme.pureWhite,
-          );
-          expect(
-            idleLightBtn.style!.foregroundColor!.resolve(const <WidgetState>{}),
-            RousegridMonochromeTheme.pureBlack,
-          );
-          expect(
-            idleLightBtn.style!.side!.resolve(const <WidgetState>{})?.color,
-            RousegridMonochromeTheme.pureBlack,
+            find.byKey(const Key('markdown_sync_now_button')),
+            findsNothing,
           );
 
-          // 2. User taps Sync Now in Light Mode -> turns into Black background (#000000),
-          //    White button outline (#FFFFFF), and White text/icon (#FFFFFF).
-          await tester.tap(homescreenSyncBtn);
-          await tester.pumpAndSettle();
-
-          expect(ctrl.isMarkdownSyncNowTapped, isTrue);
-          // Batch 6 Item 6/17: Never show 'Markdown file (...md) is up to date in ...' info box.
-          expect(find.textContaining('is up to date in'), findsNothing);
-          expect(ctrl.statusBanner, isNull);
-          expect(find.byKey(const Key('status_banner_container')), findsNothing);
-          final ButtonStyleButton tappedLightBtn =
-              tester.widget<ButtonStyleButton>(homescreenSyncBtn);
-          expect(
-            tappedLightBtn.style!.backgroundColor!.resolve(
-              const <WidgetState>{},
-            ),
-            RousegridMonochromeTheme.pureBlack,
-          );
-          expect(
-            tappedLightBtn.style!.foregroundColor!.resolve(
-              const <WidgetState>{},
-            ),
-            RousegridMonochromeTheme.pureWhite,
-          );
-          expect(
-            tappedLightBtn.style!.iconColor!.resolve(const <WidgetState>{}),
-            RousegridMonochromeTheme.pureWhite,
-          );
-          final BorderSide? lightSide = tappedLightBtn.style!.side!.resolve(
-            const <WidgetState>{},
-          );
-          expect(lightSide?.color, RousegridMonochromeTheme.pureWhite);
-          expect(lightSide?.width, 1.5);
-
-          // 3. Switch dynamically to Dark Mode -> button dynamically updates to
-          //    White background (#FFFFFF), Black button outline (#000000), and Black text/icon (#000000).
-          await ctrl.setThemeModeName('dark');
-          await tester.pumpAndSettle();
-
-          final ButtonStyleButton tappedDarkBtn =
-              tester.widget<ButtonStyleButton>(homescreenSyncBtn);
-          expect(
-            tappedDarkBtn.style!.backgroundColor!.resolve(
-              const <WidgetState>{},
-            ),
-            RousegridMonochromeTheme.pureWhite,
-          );
-          expect(
-            tappedDarkBtn.style!.foregroundColor!.resolve(
-              const <WidgetState>{},
-            ),
-            RousegridMonochromeTheme.pureBlack,
-          );
-          expect(
-            tappedDarkBtn.style!.iconColor!.resolve(const <WidgetState>{}),
-            RousegridMonochromeTheme.pureBlack,
-          );
-          final BorderSide? darkSide = tappedDarkBtn.style!.side!.resolve(
-            const <WidgetState>{},
-          );
-          expect(darkSide?.color, RousegridMonochromeTheme.pureBlack);
-          expect(darkSide?.width, 1.5);
-
-          // 4. Open Settings -> Markdown Notes Folder & Live Sync -> confirm Settings Sync Now button
-          //    also reflects the exact Dark Mode active monochrome styling and dynamically flips back in Light Mode.
+          // Open Settings -> Markdown Notes Folder & Live Sync.
           final settingsMenuBtn = find.byKey(
             const Key('menu_bar_settings_button'),
           );
@@ -149,25 +68,88 @@ void main() {
           await tester.ensureVisible(settingsSyncBtn);
           await tester.pumpAndSettle();
 
-          final ButtonStyleButton settingsDarkBtn =
+          // 1. Idle state before user taps Sync Now in Light Mode:
+          //    White background (#FFFFFF), Black outline (#000000), Black text (#000000).
+          expect(ctrl.isMarkdownSyncNowTapped, isFalse);
+          final ButtonStyleButton idleLightBtn =
               tester.widget<ButtonStyleButton>(settingsSyncBtn);
           expect(
-            settingsDarkBtn.style!.backgroundColor!.resolve(
+            idleLightBtn.style!.backgroundColor!.resolve(const <WidgetState>{}),
+            RousegridMonochromeTheme.pureWhite,
+          );
+          expect(
+            idleLightBtn.style!.foregroundColor!.resolve(const <WidgetState>{}),
+            RousegridMonochromeTheme.pureBlack,
+          );
+          expect(
+            idleLightBtn.style!.side!.resolve(const <WidgetState>{})?.color,
+            RousegridMonochromeTheme.pureBlack,
+          );
+
+          // 2. User taps Sync Now in Light Mode -> turns into Black background (#000000),
+          //    White button outline (#FFFFFF), and White text/icon (#FFFFFF).
+          await tester.tap(settingsSyncBtn);
+          await tester.pumpAndSettle();
+
+          expect(ctrl.isMarkdownSyncNowTapped, isTrue);
+          // Batch 6 Item 6/17: Never show 'Markdown file (...md) is up to date in ...' info box.
+          expect(find.textContaining('is up to date in'), findsNothing);
+          expect(ctrl.statusBanner, isNull);
+          expect(find.byKey(const Key('status_banner_container')), findsNothing);
+          final ButtonStyleButton tappedLightBtn =
+              tester.widget<ButtonStyleButton>(settingsSyncBtn);
+          expect(
+            tappedLightBtn.style!.backgroundColor!.resolve(
+              const <WidgetState>{},
+            ),
+            RousegridMonochromeTheme.pureBlack,
+          );
+          expect(
+            tappedLightBtn.style!.foregroundColor!.resolve(
               const <WidgetState>{},
             ),
             RousegridMonochromeTheme.pureWhite,
           );
           expect(
-            settingsDarkBtn.style!.foregroundColor!.resolve(
+            tappedLightBtn.style!.iconColor!.resolve(const <WidgetState>{}),
+            RousegridMonochromeTheme.pureWhite,
+          );
+          final BorderSide? lightSide = tappedLightBtn.style!.side!.resolve(
+            const <WidgetState>{},
+          );
+          expect(lightSide?.color, RousegridMonochromeTheme.pureWhite);
+          expect(lightSide?.width, 1.5);
+
+          // 3. Switch dynamically to Dark Mode -> button dynamically updates to
+          //    White background (#FFFFFF), Black button outline (#000000), and Black text/icon (#000000).
+          await ctrl.setThemeModeName('dark');
+          await tester.pumpAndSettle();
+
+          final ButtonStyleButton tappedDarkBtn =
+              tester.widget<ButtonStyleButton>(settingsSyncBtn);
+          expect(
+            tappedDarkBtn.style!.backgroundColor!.resolve(
+              const <WidgetState>{},
+            ),
+            RousegridMonochromeTheme.pureWhite,
+          );
+          expect(
+            tappedDarkBtn.style!.foregroundColor!.resolve(
               const <WidgetState>{},
             ),
             RousegridMonochromeTheme.pureBlack,
           );
           expect(
-            settingsDarkBtn.style!.side!.resolve(const <WidgetState>{})?.color,
+            tappedDarkBtn.style!.iconColor!.resolve(const <WidgetState>{}),
             RousegridMonochromeTheme.pureBlack,
           );
+          final BorderSide? darkSide = tappedDarkBtn.style!.side!.resolve(
+            const <WidgetState>{},
+          );
+          expect(darkSide?.color, RousegridMonochromeTheme.pureBlack);
+          expect(darkSide?.width, 1.5);
 
+          // 4. Switch back to Light Mode -> dynamically flips back to Black bg + White text/outline.
           await ctrl.setThemeModeName('light');
           await tester.pumpAndSettle();
 
