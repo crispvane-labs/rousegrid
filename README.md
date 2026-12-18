@@ -15,3 +15,8 @@ Rousegrid is a zero-PII, local-first spoken wake-up reminder alarm app designed 
 - `TRADEMARK_NOTICE.md` — Brand reservation and third-party trademark non-affiliation notice.
 - `THIRD_PARTY_NOTICES.md` — Open-source software component attributions.
 - `LICENSE` — Source code license.
+
+## Official Website & Legal Documentation
+
+- **Official Website:** [https://www.crispvanelabs.com/](https://www.crispvanelabs.com/)
+- **Privacy Policy:** [https://www.crispvanelabs.com/rousegrid-privacy](https://www.crispvanelabs.com/rousegrid-privacy)

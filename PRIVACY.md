@@ -19,3 +19,8 @@ By default, Rousegrid synthesizes and plays spoken reminders 100% locally on you
 ## 5. Legal Rights & Statutory Consumer Guarantees
 - **GDPR / UK GDPR / CCPA-CPRA / Australian Privacy Principles:** Because Rousegrid stores zero personal data on external publisher servers, no remote user profile exists to access, sell, or erase.
 - **Australian Consumer Law (ACL):** Nothing in this policy excludes, restricts, or modifies any non-excludable consumer guarantee or statutory right under applicable law.
+
+## Official Website & Legal Documentation
+
+- **Official Website:** [https://www.crispvanelabs.com/](https://www.crispvanelabs.com/)
+- **Privacy Policy:** [https://www.crispvanelabs.com/rousegrid-privacy](https://www.crispvanelabs.com/rousegrid-privacy)
